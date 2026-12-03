@@ -8,7 +8,7 @@ import { Switch } from "@/components/ui/switch";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import type { SaleStatus } from "@/types/sale-events";
-import { SALE_STATUS_META, localInputToIso, ukDateTime } from "../sale-utils";
+import { SALE_STATUS_META, localInputToIso, msOf, ukDateTime, useNow } from "../sale-utils";
 import { FIELD_CLASS, FieldLabel, HelpText, SELECT_TRIGGER_CLASS } from "./fields";
 
 export const STATUS_HELP: Record<SaleStatus, string> = {
@@ -68,10 +68,21 @@ function scheduleSummary(s: ScheduleValue) {
 }
 
 export default function SaleEditorToolbar(p: ToolbarProps) {
+  const now = useNow(30_000);
+  // Same rule as the Sales list (effectiveSaleStatus): Live or Paused past the
+  // end time is over, so it reads Ended. The chosen status is kept, so moving
+  // the end date later reopens the sale.
+  const endMs = p.schedule.endTba ? null : msOf(localInputToIso(p.schedule.endLocal));
+  const endedByDate = (p.status === "live" || p.status === "paused") && endMs !== null && endMs <= now;
+
   const statusSelect = (compact: boolean) => (
     <Select value={p.status} onValueChange={(v) => p.onStatus(v as SaleStatus)}>
-      <SelectTrigger className={cn(SELECT_TRIGGER_CLASS, compact ? "h-9 w-[6.5rem] text-xs" : "h-9 w-32")} aria-label="Sale status">
-        <SelectValue />
+      <SelectTrigger
+        className={cn(SELECT_TRIGGER_CLASS, compact ? "h-9 w-[6.5rem] text-xs" : "h-9 w-32")}
+        aria-label={endedByDate ? `Sale status: Ended (end time passed, set to ${SALE_STATUS_META[p.status].label})` : "Sale status"}
+        title={endedByDate ? `Ended: the end time has passed. Status is set to ${SALE_STATUS_META[p.status].label}; move the end date later to reopen.` : undefined}
+      >
+        <SelectValue>{endedByDate ? SALE_STATUS_META.ended.label : SALE_STATUS_META[p.status].label}</SelectValue>
       </SelectTrigger>
       <SelectContent className="w-72">
         {(Object.keys(SALE_STATUS_META) as SaleStatus[]).map((s) => (
@@ -89,6 +100,11 @@ export default function SaleEditorToolbar(p: ToolbarProps) {
               <span className="font-sans text-sm font-bold text-midnight">{SALE_STATUS_META[s].label}</span>
             </SelectPrimitive.ItemText>
             <span className="font-body text-xs text-dark-gray">{STATUS_HELP[s]}</span>
+            {endedByDate && s === p.status && (
+              <span className="mt-1 font-body text-xs font-bold text-[#B4232E]">
+                The end time has passed, so the sale shows as Ended. Move the end date later to reopen it.
+              </span>
+            )}
           </SelectPrimitive.Item>
         ))}
       </SelectContent>
