@@ -93,6 +93,17 @@ export const SALE_STATUS_META: Record<SaleStatus, { label: string; className: st
   ended: { label: "Ended", className: "border-border bg-secondary text-secondary-foreground" },
 };
 
+/**
+ * The status to show: a live or paused sale whose end time has passed is
+ * over (www hides it and claims are refused), so it reads as Ended. The stored
+ * status is left alone, so moving the end date later reopens the sale.
+ */
+export function effectiveSaleStatus(sale: Pick<SaleEvent, "status" | "endAt">, now: number): SaleStatus {
+  const end = msOf(sale.endAt);
+  if ((sale.status === "live" || sale.status === "paused") && end !== null && end <= now) return "ended";
+  return sale.status;
+}
+
 // ---------------------------------------------------------------------------
 // Formatting
 // ---------------------------------------------------------------------------
@@ -122,7 +133,7 @@ export function saleWindowLabel(sale: Pick<SaleEvent, "status" | "startAt" | "en
   const end = msOf(sale.endAt);
   const endPart = end === null ? "ends TBA" : end <= now ? `ended ${formatDateTime(sale.endAt)}` : `ends ${formatDateTime(sale.endAt)}`;
   const startPart = start === null ? "" : start > now ? `Starts ${formatDateTime(sale.startAt)}` : `Started ${formatDateTime(sale.startAt)}`;
-  if (sale.status === "live") {
+  if (sale.status === "live" && !(end !== null && end <= now)) {
     if (start !== null && start > now) return `Live from ${formatDateTime(sale.startAt)} · ${endPart}`;
     return `Live · ${endPart}`;
   }

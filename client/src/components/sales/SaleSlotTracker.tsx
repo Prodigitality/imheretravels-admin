@@ -49,6 +49,7 @@ import {
 import type { SaleSlot, SaleTour } from "@/types/sale-events";
 import {
   SALE_STATUS_META,
+  effectiveSaleStatus,
   SLOT_STATUS_META,
   formatCountdown,
   formatDateTime,
@@ -142,7 +143,7 @@ export default function SaleSlotTracker({ sale: initial, onClose, onChanged }: S
       : [];
 
   const totals = saleSummary(sale, now);
-  const statusMeta = SALE_STATUS_META[sale.status];
+  const statusMeta = SALE_STATUS_META[effectiveSaleStatus(sale, now)];
   const ago = Math.max(0, Math.round((now - lastLoaded) / 1000));
 
   return (

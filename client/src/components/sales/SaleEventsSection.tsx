@@ -20,7 +20,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/hooks/use-toast";
 import { SaleEventsService, describeSaleError, type SaleWithInventory } from "@/services/sale-events-service";
 import SaleSlotTracker from "./SaleSlotTracker";
-import { SALE_STATUS_META, WWW_ORIGIN, saleSummary, saleWindowLabel, useNow } from "./sale-utils";
+import { SALE_STATUS_META, WWW_ORIGIN, effectiveSaleStatus, saleSummary, saleWindowLabel, useNow } from "./sale-utils";
 
 const editUrl = (id: string) => `/tours/sales/${encodeURIComponent(id)}/edit`;
 
@@ -104,7 +104,7 @@ export default function SaleEventsSection() {
         ) : (
           <ul className="flex flex-col gap-3">
             {sales.map((sale) => {
-              const meta = SALE_STATUS_META[sale.status];
+              const meta = SALE_STATUS_META[effectiveSaleStatus(sale, now)];
               const totals = saleSummary(sale, now);
               const banner = sale.hero.bannerUrl || sale.hero.mobileBannerUrl;
               return (
