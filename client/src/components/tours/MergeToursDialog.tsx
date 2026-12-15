@@ -48,7 +48,10 @@ function similarity(a: TourPackage, b: TourPackage): number {
   const codeA = (a.tourCode ?? "").toUpperCase().split(/[^A-Z]/)[0];
   const codeB = (b.tourCode ?? "").toUpperCase().split(/[^A-Z]/)[0];
   const codeScore = codeA && codeA === codeB ? 0.3 : 0;
-  return Math.min(1, nameScore * 0.8 + codeScore);
+  const score = Math.min(1, nameScore * 0.8 + codeScore);
+  // A hosted run and the regular tour of the same route are different tours
+  // (e.g. "India Discovery Tour" vs "… w/ Erin & Danielle"): never suggest them.
+  return (a.isHosted === true) !== (b.isHosted === true) ? Math.min(score, 0.3) : score;
 }
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;

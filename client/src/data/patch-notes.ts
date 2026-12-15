@@ -12,6 +12,92 @@ export type PatchNote = {
 
 export const PATCH_NOTES: PatchNote[] = [
   {
+    slug: "terms-and-conditions-editor",
+    title: "Terms & Conditions Editor",
+    description:
+      "The website's Terms & Conditions can now be edited in the admin (Content → Terms & Conditions) and published without a code change. Every published version is kept.",
+    date: "2026-12-15",
+    version: "1.5.1",
+    categories: ["feature"],
+    content: `# Terms & Conditions Editor
+
+## Where
+
+Sidebar → **Terms & Conditions**. The page opens with the text the website shows now.
+
+## Editing
+
+- Each section has a heading and a text box. **Each line is one paragraph** on the website; start a line with "• " for a bullet point.
+- Add, delete and reorder sections with the buttons on each section.
+- **Last update date** is the date shown at the top of the page. Use **Set to today** when guests should know the terms changed.
+- **Preview** shows the page roughly as guests will see it.
+
+## Publishing
+
+- Only **admins** can publish. The confirmation lists which sections changed and warns if the date wasn't updated.
+- The website shows the new version within a minute.
+- If two people edit at once, the second publish is refused instead of overwriting the first.
+
+## History
+
+Every publish keeps the version it replaced, with who published it and when it was live, so we can always see which terms applied on a given date. Open **History** to view an old version or load it back into the editor.
+`,
+  },
+  {
+    slug: "merge-tours-and-new-versions",
+    title: "Merge Duplicate Tours, Duplicate as New Version, SEO Required",
+    description:
+      "Old copies of the same trip can be merged into one tour without touching bookings or reviews, and undone with Unmerge. Duplicate as New Version replaces the original when published. Tours now need an SEO title and description to go live.",
+    date: "2026-12-15",
+    version: "1.5.0",
+    categories: ["feature", "improvement"],
+    content: `# Merge Duplicate Tours, Duplicate as New Version, SEO Required
+
+## Why
+
+Duplicating a tour for a new date or host left several tours for the same trip (e.g. three "India Discovery Tour w/ Erin & Danielle" tours). That caused problems:
+
+- The tour code couldn't be shortened, because codes must be unique across all tours, drafts included.
+- Guests who booked an older copy couldn't review the current tour.
+- It wasn't clear which tour was the real one.
+
+## Merge Tours Into This…
+
+On the tour you want to keep, open **… → Merge Tours Into This…** and tick the old copies. Tours that look like the same trip are marked (a hosted tour is never suggested for a regular tour, or the other way round). Only merge copies of the **same** trip: merging a different tour takes it off the website until it's unmerged. For each ticked tour you see how many bookings and reviews will count as the kept tour.
+
+What a merge does:
+
+- The old copies are **archived and hidden** from the tours list (filter **Merged** to see them).
+- **Bookings, payments and reviews are not changed.** The website treats them as the kept tour:
+  - guests who booked an old copy can still review the kept tour, and can't review twice
+  - reviews left on old copies show on the kept tour's page
+  - the old copies' web addresses redirect to the kept tour
+  - resident host pages link to the kept tour
+- Old copies no longer count in the "must be unique" check, so the kept tour can take a shorter code or name.
+
+## Unmerge
+
+From the **…** menu of a merged tour, or the banner at the top of either tour's editor. Unmerge undoes exactly what the merge added. The tour comes back as a **draft**, never straight to live.
+
+## Duplicate as New Version
+
+New item in the **…** menu, for the next run or season of the **same trip**. When the copy is published for the first time, the merge dialog opens with the original already ticked, so there is only ever one tour for the trip. For a genuinely different tour (another host, another route), keep using **Duplicate**.
+
+## Safeguards
+
+- A merged tour can't be set to Active. Unmerge it first.
+- A merged tour, or a tour with others merged into it, can't be deleted until it's unmerged.
+
+## SEO title and description required
+
+A tour can't go live without an **SEO Title** and **SEO Description** (Tour Settings → SEO & URLs). Google shows them as the page title and the text under it. This applies to every save of an active tour, so tours that are already live and missing them must have them filled in on their next edit.
+
+## Also fixed
+
+Some tour photos (mostly Trip Highlights on India, Bhutan and Brazil tours) didn't load because they still pointed at the old WordPress site. The website now loads them from its own copies.
+`,
+  },
+  {
     slug: "snap-back-any-friday",
     title: "Final Instalment Can Fall on Any Friday Before the Deadline",
     description:
