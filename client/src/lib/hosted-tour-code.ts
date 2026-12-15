@@ -7,8 +7,9 @@
  *   Brazil's Treasures with Breanna           BZT-B → BZT-B
  *   Philippines Sunset with Roxana            PHSSR → PHSS-R
  *
- * The host's initials come from the part of the tour name after "with", which
- * is how these tours are already named. The base is the existing code with any
+ * The host's initials come from the part of the tour name after "with" (or the
+ * shorthand "w/", e.g. "India Discovery Tour w/ Erin & Danielle"), which is
+ * how these tours are already named. The base is the existing code with any
  * previously-appended initials stripped, so re-running is idempotent and the
  * unsuffixed codes (PHSS, TXP) survive round-trips.
  *
@@ -16,10 +17,13 @@
  * the rule has exactly one definition.
  */
 
-/** Extracts the host segment of a hosted tour's name, e.g. "Danielle & Erin". */
+/**
+ * Extracts the host segment of a hosted tour's name, e.g. "Danielle & Erin".
+ * Accepts "with" and the shorthand "w/" ("… w/ Erin & Danielle", "… w/Erin").
+ */
 export function hostSegment(tourName: string | undefined | null): string {
   if (!tourName) return "";
-  const m = tourName.match(/\bwith\s+(.+)$/i);
+  const m = tourName.match(/(?:\bwith\s+|\bw\/(?!o\b)\s*)(.+)$/i);
   return m ? m[1].trim() : "";
 }
 
@@ -51,7 +55,7 @@ function stripHostSuffix(code: string, initials: string): string {
 
 /**
  * Derives the standardised code for a hosted tour. Returns the current code
- * unchanged when the name carries no "with <host>" part — there's nothing to
+ * unchanged when the name carries no "with <host>" / "w/ <host>" part — there's nothing to
  * derive from, and guessing would be worse than leaving it alone.
  */
 export function deriveHostedTourCode(
