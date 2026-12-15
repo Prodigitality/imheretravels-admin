@@ -51,7 +51,7 @@ export default function SlugChangeModal({
 
   return (
     <Dialog open={open} onOpenChange={(o) => { if (!o) onCancel(); }}>
-      <DialogContent className="sm:max-w-[480px]">
+      <DialogContent className="grid-cols-1 sm:max-w-[480px]">
         <DialogHeader>
           <div className="flex items-center gap-2">
             <Link2 className="h-5 w-5 text-crimson-red" />
@@ -89,7 +89,7 @@ export default function SlugChangeModal({
               placeholder={proposedSlug}
               className="w-full rounded-md border border-border px-3 py-1.5 font-mono text-sm focus:outline-none focus:ring-2 focus:ring-crimson-red/40"
             />
-            <p className="mt-1 truncate text-[11px] text-dark-gray/70">
+            <p className="mt-1 break-all text-[11px] text-dark-gray/70">
               imheretravels.com/all-tours/{finalSlug}
             </p>
           </div>
@@ -102,7 +102,7 @@ export default function SlugChangeModal({
                   Redirect the old URL
                 </span>
                 <span className="block text-xs text-dark-gray">
-                  Send <span className="font-mono">/tours/{oldSlug}</span> to the new
+                  Send <span className="break-all font-mono">/tours/{oldSlug}</span> to the new
                   URL so existing links keep working.
                 </span>
               </div>

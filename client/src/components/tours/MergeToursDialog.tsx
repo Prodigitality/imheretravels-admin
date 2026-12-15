@@ -148,7 +148,7 @@ export default function MergeToursDialog({
 
   return (
     <Dialog open={open} onOpenChange={(o) => !merging && onOpenChange(o)}>
-      <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
+      <DialogContent className="max-h-[90vh] max-w-2xl grid-cols-1 overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <GitMerge className="h-5 w-5 text-royal-purple" />
