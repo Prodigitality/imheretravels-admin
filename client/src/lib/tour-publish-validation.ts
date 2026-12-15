@@ -16,7 +16,7 @@ import { hostedCodeBase } from "./hosted-tour-code";
  * saved freely.
  */
 
-export type PublishIssueKind = "copy" | "duplicate" | "similar";
+export type PublishIssueKind = "copy" | "duplicate" | "similar" | "missing";
 export type PublishIssueSeverity = "blocking" | "warning";
 
 export interface PublishIssue {
@@ -139,7 +139,12 @@ export function validateTourForPublish(
   selfId?: string,
 ): PublishIssue[] {
   const issues: PublishIssue[] = [];
-  const others = otherTours ? otherTours.filter((t) => t.id !== selfId) : null;
+  // Tours merged into another (src/lib/tour-merge.ts) are retired: their
+  // name, code and slugs are free to reuse. The main tour already carries
+  // their slugs as previousSlugs, so URL collisions are still caught there.
+  const others = otherTours
+    ? otherTours.filter((t) => t.id !== selfId && !t.mergedInto)
+    : null;
 
   /**
    * Is this value already spoken for by another tour?
@@ -208,6 +213,34 @@ export function validateTourForPublish(
       // `conflictsWith` is left unset on purpose — the message above already
       // names the owner, and the UI appends "Conflicts with …" when it's set.
       suggestion: owner ? undefined : usable,
+    });
+  }
+
+  // SEO title and description are what Google shows for the page; a live tour
+  // without them falls back to generic text. Required to publish.
+  const SEO_REQUIRED: { field: string; label: string; value: string; why: string }[] = [
+    {
+      field: "seo.title",
+      label: "SEO Title",
+      value: values.seo?.title ?? "",
+      why: "search engines show it as the page title",
+    },
+    {
+      field: "seo.description",
+      label: "SEO Description",
+      value: values.seo?.description ?? "",
+      why: "search engines show it under the title",
+    },
+  ];
+  for (const f of SEO_REQUIRED) {
+    if (norm(f.value)) continue;
+    issues.push({
+      field: f.field,
+      label: f.label,
+      value: "",
+      kind: "missing",
+      severity: "blocking",
+      message: `Required before the tour goes live: ${f.why}.`,
     });
   }
 

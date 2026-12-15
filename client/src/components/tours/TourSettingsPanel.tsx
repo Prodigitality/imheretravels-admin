@@ -515,7 +515,7 @@ export default function TourSettingsPanel({ open, onClose, form, tour, issues = 
                   />
                   <FieldIssues issues={issuesFor("seo.title")} />
                 </div>
-                <div>
+                <div data-field="seo.description">
                   <div className="flex items-center justify-between">
                     <FieldLabel>SEO Description</FieldLabel>
                     {(() => {
@@ -528,8 +528,9 @@ export default function TourSettingsPanel({ open, onClose, form, tour, issues = 
                     onChange={e => sv("seo.description", e.target.value)}
                     placeholder="Meta description shown under the title in search results"
                     rows={3}
-                    className="w-full resize-y min-h-[64px] border border-border rounded-md px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-crimson-red/40"
+                    className={`w-full resize-y min-h-[64px] border border-border rounded-md px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-crimson-red/40 ${issueRing(issuesFor("seo.description"))}`}
                   />
+                  <FieldIssues issues={issuesFor("seo.description")} />
                 </div>
                 {/* Firestore document id — the stable key bookings, reviews and
                     reports join on. Displayed for support/scripting; never editable. */}

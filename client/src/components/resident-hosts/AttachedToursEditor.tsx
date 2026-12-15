@@ -69,7 +69,7 @@ export default function AttachedToursEditor({ form }: AttachedToursEditorProps) 
   const availableTours = useMemo(() => {
     const term = search.trim().toLowerCase();
     return tours
-      .filter((t) => t.isHosted === true)
+      .filter((t) => t.isHosted === true && !t.mergedInto)
       .filter((t) => !attachedIds.includes(t.id))
       .filter((t) =>
         term

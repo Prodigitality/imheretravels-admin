@@ -30,6 +30,7 @@ import {
   Globe,
   ShieldAlert,
   BookOpen,
+  FileText,
   Handshake,
   UserCheck,
   Inbox,
@@ -111,6 +112,12 @@ const navigation = [
     href: "/partnerships",
     icon: Handshake,
     description: "Host, affiliate & supplier applications",
+  },
+  {
+    name: "Terms & Conditions",
+    href: "/content/terms-and-conditions",
+    icon: FileText,
+    description: "Website T&C editor",
   },
   {
     name: "Payment Types",

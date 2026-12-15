@@ -54,6 +54,24 @@ export interface TourPackage {
   previousSlugs?: PreviousSlug[]; // Old slugs that redirect to the current slug on www
   depositNote?: string; // Full deposit notice text on booking card; falls back to auto-generated
   footnote?: string; // Booking card footnote; falls back to "Additional fees may apply"
+  // ── Merging (src/lib/tour-merge.ts) ─────────────────────────────────────────
+  mergedInto?: string | null; // Set on a merged tour: the id of the tour it now belongs to
+  mergedTours?: MergedTourRef[]; // Set on the main tour: every tour merged into it
+  replacesTourId?: string | null; // A "new version" draft: merge this tour into it on first publish
+}
+
+/** Snapshot of a tour merged into another, kept on the main tour. */
+export interface MergedTourRef {
+  id: string;
+  name: string;
+  tourCode: string;
+  slug: string;
+  /** Slugs this merge added to the main tour's previousSlugs (removed on unmerge). */
+  addedSlugs: string[];
+  /** The merged tour's status before the merge. */
+  statusBefore: "active" | "draft" | "archived";
+  mergedAt: string; // ISO
+  mergedBy: string;
 }
 
 // ============================================================================

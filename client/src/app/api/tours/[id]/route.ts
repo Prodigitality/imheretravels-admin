@@ -11,6 +11,17 @@ import {
 import { revalidateWww } from "@/lib/revalidate-www";
 import { manilaLocalToDate } from "@/lib/manila-time";
 
+/** Why a tour can't be deleted because of merging, or null. */
+function mergeDeleteBlock(data: Record<string, any> | undefined): string | null {
+  if (data?.mergedInto) {
+    return "This tour is merged into another tour. Unmerge it first if you really want to delete it.";
+  }
+  if (Array.isArray(data?.mergedTours) && data.mergedTours.length > 0) {
+    return "Other tours are merged into this one. Unmerge them first, or their bookings and reviews lose their tour.";
+  }
+  return null;
+}
+
 const TOURS_COLLECTION = "tourPackages";
 
 /** Convert a Firestore Timestamp (any serialization) to an ISO date string. */
@@ -162,6 +173,22 @@ export async function PATCH(
     // Protect server-managed pricing fields from being overwritten
     delete updateData.pricingHistory;
     delete updateData.currentVersion;
+    // Merge bookkeeping is owned by /merge and /unmerge (src/lib/tour-merge.ts).
+    delete updateData.mergedInto;
+    delete updateData.mergedTours;
+    delete updateData.replacesTourId;
+
+    // A merged tour stays archived until it's unmerged: publishing it would put
+    // a second live page up for the same trip.
+    if (currentData.mergedInto && updates.status && updates.status !== "archived") {
+      return NextResponse.json(
+        {
+          success: false,
+          error: "This tour is merged into another tour. Unmerge it before changing its status.",
+        },
+        { status: 409 },
+      );
+    }
 
     // Merge `details` instead of replacing it. Firestore's updateDoc replaces a
     // nested object wholesale, so sending a `details` object that's missing any
@@ -207,6 +234,15 @@ export async function PATCH(
       !bySlug.has(currentData.slug)
     ) {
       bySlug.set(currentData.slug, { slug: currentData.slug, redirect: true });
+    }
+    // Redirects added by a merge belong to that merge: an editor opened before
+    // the merge sends a stale list, so put them back. They go away on unmerge.
+    for (const ref of Array.isArray(currentData.mergedTours) ? currentData.mergedTours : []) {
+      for (const slug of Array.isArray(ref?.addedSlugs) ? ref.addedSlugs : []) {
+        if (typeof slug === "string" && slug && slug !== newSlug && !bySlug.has(slug)) {
+          bySlug.set(slug, { slug, redirect: true });
+        }
+      }
     }
     updateData.previousSlugs = Array.from(bySlug.values());
 
@@ -276,6 +312,11 @@ export async function DELETE(
         { success: false, error: "Tour not found" },
         { status: 404 },
       );
+    }
+
+    const mergeBlock = mergeDeleteBlock(docSnap.data());
+    if (mergeBlock) {
+      return NextResponse.json({ success: false, error: mergeBlock }, { status: 409 });
     }
 
     await deleteDoc(docRef);

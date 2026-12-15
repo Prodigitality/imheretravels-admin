@@ -120,6 +120,9 @@ export async function POST(request: NextRequest) {
       ? Timestamp.fromDate(parsedScheduledPublish)
       : undefined;
     delete tourData.scheduledPublishAt;
+    // Merge bookkeeping is set only by /merge (src/lib/tour-merge.ts).
+    delete tourData.mergedInto;
+    delete tourData.mergedTours;
 
     const tourPackage = {
       ...tourData,

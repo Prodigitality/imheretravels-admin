@@ -51,33 +51,54 @@ export async function GET(
 
     const bookingsCol = db.collection("bookings");
     const reviewsCol = db.collection("tourReviews");
-    const [byId, byCode, byName, reviewsById, reviewsBySlug] = await Promise.all([
-      bookingsCol.where("tourId", "==", id).get(),
-      code && normalize(code) !== "xxx"
-        ? bookingsCol.where("tourCode", "==", code).get()
-        : null,
-      name ? bookingsCol.where("tourPackageName", "==", name).get() : null,
-      reviewsCol.where("tourId", "==", id).get(),
-      slug ? reviewsCol.where("tourSlug", "==", slug).get() : null,
+    // A main tour also owns the bookings and reviews of tours merged into it
+    // (src/lib/tour-merge.ts): count them as one trip.
+    const identities: { id: string; code: string; name: string; slug: string }[] = [
+      { id, code, name, slug },
+      ...(Array.isArray(tour.mergedTours) ? tour.mergedTours : []).map((m: any) => ({
+        id: String(m?.id ?? ""),
+        code: String(m?.tourCode ?? "").trim(),
+        name: String(m?.name ?? "").trim(),
+        slug: String(m?.slug ?? "").trim(),
+      })),
+    ].filter((t) => t.id);
+    const ids = new Set(identities.map((t) => t.id));
+
+    const [bookingSnaps, reviewSnaps] = await Promise.all([
+      Promise.all(
+        identities.flatMap((t) => [
+          bookingsCol.where("tourId", "==", t.id).get(),
+          t.code && normalize(t.code) !== "xxx"
+            ? bookingsCol.where("tourCode", "==", t.code).get()
+            : null,
+          t.name ? bookingsCol.where("tourPackageName", "==", t.name).get() : null,
+        ]),
+      ),
+      Promise.all(
+        identities.flatMap((t) => [
+          reviewsCol.where("tourId", "==", t.id).get(),
+          t.slug ? reviewsCol.where("tourSlug", "==", t.slug).get() : null,
+        ]),
+      ),
     ]);
 
     const bookings = new Map<string, DocumentData>();
-    for (const snap of [byId, byCode, byName]) {
+    for (const snap of bookingSnaps) {
       snap?.docs.forEach((d: QueryDocumentSnapshot) => {
         const b = d.data();
         const bTourId = String(b.tourId ?? "").trim();
         // A booking linked to another tour by id is not this tour's.
-        if (bTourId && bTourId !== id) return;
+        if (bTourId && !ids.has(bTourId)) return;
         bookings.set(d.id, b);
       });
     }
 
     const reviews = new Map<string, DocumentData>();
-    for (const snap of [reviewsById, reviewsBySlug]) {
+    for (const snap of reviewSnaps) {
       snap?.docs.forEach((d: QueryDocumentSnapshot) => {
         const r = d.data();
         const rTourId = String(r.tourId ?? "").trim();
-        if (rTourId && rTourId !== id) return;
+        if (rTourId && !ids.has(rTourId)) return;
         reviews.set(d.id, r);
       });
     }

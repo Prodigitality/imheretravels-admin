@@ -27,6 +27,7 @@ const KIND_LABEL: Record<PublishIssue["kind"], string> = {
   copy: "Leftover copy",
   duplicate: "Already in use",
   similar: "Looks similar",
+  missing: "Required",
 };
 
 /**

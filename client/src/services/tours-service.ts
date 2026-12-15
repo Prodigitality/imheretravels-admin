@@ -113,7 +113,7 @@ export async function createTour(
  */
 export async function duplicateTour(
   id: string,
-  options?: { isHosted?: boolean },
+  options?: { isHosted?: boolean; asNewVersion?: boolean },
 ): Promise<string> {
   const source = await getTourById(id);
   if (!source) {
@@ -176,6 +176,9 @@ export async function duplicateTour(
   if (source.brochureLink) payload.brochureLink = source.brochureLink;
   if (source.preDeparturePack) payload.preDeparturePack = source.preDeparturePack;
   if (source.depositNote) (payload as any).depositNote = source.depositNote;
+  // "New version of this trip": when this draft is first published, the source
+  // is merged into it (TourForm → mergeTours), so there's only ever one tour.
+  if (options?.asNewVersion) (payload as any).replacesTourId = source.id;
   if (source.footnote) (payload as any).footnote = source.footnote;
 
   return createTour(payload);
@@ -487,6 +490,32 @@ export async function getTourUsage(id: string): Promise<TourUsage> {
     throw new Error(data.error || "Failed to check tour usage");
   }
   return data.usage as TourUsage;
+}
+
+// ============================================================================
+// MERGE (src/lib/tour-merge.ts)
+// ============================================================================
+
+/** Merge `sourceIds` into `mainId`; the sources are archived and redirect to it. */
+export async function mergeTours(mainId: string, sourceIds: string[]): Promise<void> {
+  const response = await staffFetch(`${API_BASE}/${mainId}/merge`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ sourceIds }),
+  });
+  const data = await response.json();
+  if (!response.ok || !data.success) {
+    throw new Error(data.error || "Failed to merge tours");
+  }
+}
+
+/** Undo a merge; the tour comes back as a draft. */
+export async function unmergeTour(id: string): Promise<void> {
+  const response = await staffFetch(`${API_BASE}/${id}/unmerge`, { method: "POST" });
+  const data = await response.json();
+  if (!response.ok || !data.success) {
+    throw new Error(data.error || "Failed to unmerge tour");
+  }
 }
 
 // Soft delete - mark as archived instead of deleting

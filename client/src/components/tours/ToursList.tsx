@@ -48,6 +48,7 @@ import {
   TrendingUp,
   X,
   Copy,
+  GitMerge,
 } from "lucide-react";
 import {
   DropdownMenu,
@@ -62,9 +63,11 @@ import {
   deleteTour,
   archiveTour,
   duplicateTour,
+  unmergeTour,
 } from "@/services/tours-service";
 import TourDetails from "./TourDetails";
 import DeleteTourDialog from "./DeleteTourDialog";
+import MergeToursDialog from "./MergeToursDialog";
 
 /**
  * Which slice of `tourPackages` this list renders. Hosted tours are flagged on
@@ -92,6 +95,8 @@ export default function ToursList({ view = "all" }: ToursListProps) {
   const [tourToDelete, setTourToDelete] = useState<TourPackage | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [duplicatingId, setDuplicatingId] = useState<string | null>(null);
+  const [mergeTarget, setMergeTarget] = useState<TourPackage | null>(null);
+  const [unmergingId, setUnmergingId] = useState<string | null>(null);
 
   const { toast } = useToast();
   const nameCollator = useMemo(
@@ -159,6 +164,8 @@ export default function ToursList({ view = "all" }: ToursListProps) {
   // Hosted vs. regular split — drives the scorecards. Counts always cover the
   // whole collection so they stay stable no matter which tab is open.
   const tourStats = useMemo(() => {
+    // Tours merged into another are retired copies; they don't count.
+    const listed = allTours.filter((tour) => !tour.mergedInto);
     const tally = (list: TourPackage[]) => ({
       total: list.length,
       active: list.filter((tour) => tour.status === "active").length,
@@ -167,9 +174,9 @@ export default function ToursList({ view = "all" }: ToursListProps) {
     });
 
     return {
-      hosted: tally(allTours.filter((tour) => tour.isHosted === true)),
-      regular: tally(allTours.filter((tour) => tour.isHosted !== true)),
-      all: tally(allTours),
+      hosted: tally(listed.filter((tour) => tour.isHosted === true)),
+      regular: tally(listed.filter((tour) => tour.isHosted !== true)),
+      all: tally(listed),
     };
   }, [allTours]);
 
@@ -190,9 +197,14 @@ export default function ToursList({ view = "all" }: ToursListProps) {
       results = results.filter((tour) => tour.isHosted !== true);
     }
 
-    // Apply status filter
-    if (statusFilter !== "all") {
-      results = results.filter((tour) => tour.status === statusFilter);
+    // Apply status filter. Merged tours only show under "Merged".
+    if (statusFilter === "merged") {
+      results = results.filter((tour) => !!tour.mergedInto);
+    } else {
+      results = results.filter((tour) => !tour.mergedInto);
+      if (statusFilter !== "all") {
+        results = results.filter((tour) => tour.status === statusFilter);
+      }
     }
 
     return [...results].sort((a, b) => {
@@ -316,14 +328,15 @@ export default function ToursList({ view = "all" }: ToursListProps) {
   // itself, so no manual refetch is needed.
   const handleDuplicateTour = async (
     tour: TourPackage,
-    options?: { isHosted?: boolean },
+    options?: { isHosted?: boolean; asNewVersion?: boolean },
   ) => {
     if (duplicatingId) return; // guard against double-clicks
     setDuplicatingId(tour.id);
     try {
       const newId = await duplicateTour(tour.id, options);
-      const kind =
-        options?.isHosted === true
+      const kind = options?.asNewVersion
+        ? " new version (it replaces the original when you publish it)"
+        : options?.isHosted === true
           ? " hosted tour"
           : options?.isHosted === false
             ? " tour"
@@ -334,7 +347,7 @@ export default function ToursList({ view = "all" }: ToursListProps) {
       });
       // The "as hosted / as tour" variants exist to be edited right away, so
       // open the copy; a plain Duplicate leaves the admin on the list.
-      if (options?.isHosted !== undefined) {
+      if (options?.isHosted !== undefined || options?.asNewVersion) {
         router.push(`/tours/${newId}/edit`);
       }
     } catch (error) {
@@ -351,6 +364,30 @@ export default function ToursList({ view = "all" }: ToursListProps) {
       setDuplicatingId(null);
     }
   };
+
+  // Undo a merge: the tour returns as a draft (src/lib/tour-merge.ts).
+  const handleUnmerge = async (tour: TourPackage) => {
+    if (unmergingId) return;
+    setUnmergingId(tour.id);
+    try {
+      await unmergeTour(tour.id);
+      toast({
+        title: "Tour unmerged",
+        description: `"${tour.name}" is back as a draft.`,
+      });
+    } catch (error) {
+      toast({
+        title: "Not unmerged",
+        description: error instanceof Error ? error.message : "Failed to unmerge tour",
+        variant: "destructive",
+      });
+    } finally {
+      setUnmergingId(null);
+    }
+  };
+
+  const mainTourName = (id?: string | null) =>
+    allTours.find((t) => t.id === id)?.name ?? "another tour";
 
   // Delete tour
   const handleDeleteTour = async () => {
@@ -753,6 +790,7 @@ export default function ToursList({ view = "all" }: ToursListProps) {
                   <SelectItem value="active">Active</SelectItem>
                   <SelectItem value="draft">Draft</SelectItem>
                   <SelectItem value="archived">Archived</SelectItem>
+                  <SelectItem value="merged">Merged</SelectItem>
                 </SelectContent>
               </Select>
               <Button
@@ -839,6 +877,13 @@ export default function ToursList({ view = "all" }: ToursListProps) {
                     {tour.status.charAt(0).toUpperCase() + tour.status.slice(1)}
                   </Badge>
                 </div>
+                {tour.mergedInto && (
+                  <div className="absolute bottom-3 left-3 right-3">
+                    <Badge className="max-w-full truncate bg-midnight/85 text-white">
+                      Merged into {mainTourName(tour.mergedInto)}
+                    </Badge>
+                  </div>
+                )}
                 {/* Hosted Badge Overlay */}
                 {tour.isHosted && (
                   <div className="absolute top-3 left-3">
@@ -910,6 +955,34 @@ export default function ToursList({ view = "all" }: ToursListProps) {
                           <MapPin className="h-4 w-4 mr-2" />
                           Duplicate as Tour
                         </DropdownMenuItem>
+                        {/* For the next run/season of the same trip: on its
+                            first publish the original is merged into it, so
+                            there's only ever one tour for the trip. */}
+                        {!tour.mergedInto && (
+                          <DropdownMenuItem
+                            onClick={() =>
+                              handleDuplicateTour(tour, { asNewVersion: true })
+                            }
+                            disabled={duplicatingId === tour.id}
+                          >
+                            <Copy className="h-4 w-4 mr-2" />
+                            Duplicate as New Version
+                          </DropdownMenuItem>
+                        )}
+                        {tour.mergedInto ? (
+                          <DropdownMenuItem
+                            onClick={() => handleUnmerge(tour)}
+                            disabled={unmergingId === tour.id}
+                          >
+                            <GitMerge className="h-4 w-4 mr-2" />
+                            {unmergingId === tour.id ? "Unmerging…" : "Unmerge"}
+                          </DropdownMenuItem>
+                        ) : (
+                          <DropdownMenuItem onClick={() => setMergeTarget(tour)}>
+                            <GitMerge className="h-4 w-4 mr-2" />
+                            Merge Tours Into This…
+                          </DropdownMenuItem>
+                        )}
                         {tour.status !== "archived" && (
                           <DropdownMenuItem
                             onClick={() => handleArchiveTour(tour)}
@@ -1127,6 +1200,13 @@ export default function ToursList({ view = "all" }: ToursListProps) {
 
       {/* Delete confirmation: shows the reviews kept and the travellers who
           lose the review form, and offers archiving instead. */}
+      <MergeToursDialog
+        open={!!mergeTarget}
+        mainTour={mergeTarget}
+        allTours={allTours}
+        onOpenChange={(o) => !o && setMergeTarget(null)}
+      />
+
       <DeleteTourDialog
         tour={tourToDelete}
         open={isDeleteDialogOpen}

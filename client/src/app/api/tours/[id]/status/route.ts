@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import {
   db,
   doc,
+  getDoc,
   updateDoc,
   Timestamp,
 } from "@/lib/server-firestore";
@@ -38,6 +39,18 @@ export async function PATCH(
     }
 
     const docRef = doc(db, TOURS_COLLECTION, id);
+    if (status !== "archived") {
+      const snap = await getDoc(docRef);
+      if (snap.exists() && snap.data()?.mergedInto) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: "This tour is merged into another tour. Unmerge it before changing its status.",
+          },
+          { status: 409 },
+        );
+      }
+    }
     await updateDoc(docRef, {
       status,
       "metadata.updatedAt": Timestamp.now(),

@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import {
   db,
   doc,
+  getDoc,
   writeBatch,
   Timestamp,
 } from "@/lib/server-firestore";
@@ -72,6 +73,7 @@ export async function POST(request: NextRequest) {
 
     const batch = writeBatch(db);
     const now = Timestamp.now();
+    const mergedStatusChecks: string[] = [];
 
     updates.forEach(({ id, data }) => {
       const docRef = doc(db, TOURS_COLLECTION, id);
@@ -80,6 +82,15 @@ export async function POST(request: NextRequest) {
         ...data,
         "metadata.updatedAt": now,
       };
+      // Merge bookkeeping is owned by /merge and /unmerge; status changes of
+      // merged tours are refused there too (single-tour PATCH). Never let a
+      // batch edit rewrite it.
+      delete updateData.mergedInto;
+      delete updateData.mergedTours;
+      delete updateData.replacesTourId;
+      if (updateData.status && updateData.status !== "archived") {
+        mergedStatusChecks.push(id);
+      }
 
       // Convert travelDates if they're being updated
       if (data.travelDates) {
@@ -90,6 +101,19 @@ export async function POST(request: NextRequest) {
 
       batch.update(docRef, updateData);
     });
+
+    for (const id of mergedStatusChecks) {
+      const snap = await getDoc(doc(db, TOURS_COLLECTION, id));
+      if (snap.exists() && snap.data()?.mergedInto) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: `"${snap.data()?.name ?? id}" is merged into another tour. Unmerge it before changing its status.`,
+          },
+          { status: 409 },
+        );
+      }
+    }
 
     await batch.commit();
 

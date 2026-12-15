@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import {
   db,
   doc,
+  getDoc,
   writeBatch,
 } from "@/lib/server-firestore";
 import { revalidateWww } from "@/lib/revalidate-www";
@@ -26,6 +27,22 @@ export async function POST(request: NextRequest) {
         { success: false, error: "IDs must be a non-empty array" },
         { status: 400 }
       );
+    }
+
+    // Merged tours, and tours with others merged into them, must be unmerged
+    // first (see src/lib/tour-merge.ts).
+    for (const id of ids) {
+      const snap = await getDoc(doc(db, TOURS_COLLECTION, id));
+      const data = snap.exists() ? snap.data() : undefined;
+      if (data?.mergedInto || (Array.isArray(data?.mergedTours) && data.mergedTours.length > 0)) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: `"${data?.name ?? id}" is part of a merge. Unmerge it before deleting.`,
+          },
+          { status: 409 },
+        );
+      }
     }
 
     const batch = writeBatch(db);

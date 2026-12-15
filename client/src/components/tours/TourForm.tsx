@@ -17,6 +17,7 @@ import {
   CheckCircle2, Utensils, Bus, Compass, HeartHandshake, Info,
   HelpCircle, Download, Camera, Luggage, ShieldCheck, Sun, Users, Pencil,
   Undo2, Redo2, RotateCcw, Eye,
+  GitMerge,
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -37,7 +38,8 @@ import {
 } from "@/utils/blob-image";
 import { generateSlug } from "@/utils";
 import { dateToManilaLocalInput } from "@/lib/manila-time";
-import { updateTourMedia, cleanupRemovedGalleryImages, getAllTours } from "@/services/tours-service";
+import { updateTourMedia, cleanupRemovedGalleryImages, getAllTours, unmergeTour } from "@/services/tours-service";
+import MergeToursDialog from "./MergeToursDialog";
 import {
   validateTourForPublish,
   hasBlockingIssue,
@@ -197,7 +199,7 @@ const URL_FIELDS = new Set(["url", "stripePaymentLink", "brochureLink", "preDepa
 // Fields edited inside the Settings panel — it must be opened before we scroll there.
 const PANEL_FIELDS = new Set([
   "status", "slug", "tourCode", "url", "brochureLink", "preDeparturePack",
-  "bookingSlug", "previousSlugs", "seo.title",
+  "bookingSlug", "previousSlugs", "seo.title", "seo.description",
   "pricing.original", "pricing.discounted", "pricing.deposit", "pricing.currency",
 ]);
 // Friendly names for the repeatable `details.*` / `travelDates` array sections.
@@ -839,6 +841,13 @@ export default function TourForm({ onClose, onSubmit, tour, isLoading = false }:
   // Every other tour, for the cross-tour uniqueness checks. Null while loading
   // or if the fetch failed — the copy-marker checks still run without it.
   const [allTours, setAllTours] = useState<TourPackage[] | null>(null);
+  // Merging (src/lib/tour-merge.ts): the dialog, and ids unmerged/merged in
+  // this session so the banners update without a reload.
+  const [mergeOpen, setMergeOpen] = useState(false);
+  const [mergePreselect, setMergePreselect] = useState<string[]>([]);
+  const [replacedMerged, setReplacedMerged] = useState(false);
+  const [unmergedIds, setUnmergedIds] = useState<string[]>([]);
+  const [unmergingId, setUnmergingId] = useState<string | null>(null);
   const [heroPanelOpen, setHeroPanelOpen] = useState(false);
   const [datesModalOpen, setDatesModalOpen] = useState(false);
   const [resetOpen, setResetOpen] = useState(false);
@@ -934,6 +943,7 @@ export default function TourForm({ onClose, onSubmit, tour, isLoading = false }:
   const wBookingSlug = w("bookingSlug");
   const wUrl = w("url");
   const wSeoTitle = w("seo.title");
+  const wSeoDescription = w("seo.description");
   const wPrevSlugs = w("previousSlugs");
 
   const liveIssues = useMemo(
@@ -945,13 +955,13 @@ export default function TourForm({ onClose, onSubmit, tour, isLoading = false }:
           slug: wSlug,
           bookingSlug: wBookingSlug,
           url: wUrl,
-          seo: { title: wSeoTitle },
+          seo: { title: wSeoTitle, description: wSeoDescription },
           previousSlugs: wPrevSlugs ?? [],
         },
         allTours,
         tour?.id,
       ),
-    [wName, wCode, wSlug, wBookingSlug, wUrl, wSeoTitle, wPrevSlugs, allTours, tour?.id],
+    [wName, wCode, wSlug, wBookingSlug, wUrl, wSeoTitle, wSeoDescription, wPrevSlugs, allTours, tour?.id],
   );
 
   // Send the admin straight to a flagged field, opening the Settings panel first
@@ -1372,6 +1382,31 @@ export default function TourForm({ onClose, onSubmit, tour, isLoading = false }:
     await saveTour(data);
   };
 
+  const replacedTour =
+    tour?.replacesTourId ? allTours?.find((t) => t.id === tour.replacesTourId) ?? null : null;
+  const mainTourOfThis =
+    tour?.mergedInto ? allTours?.find((t) => t.id === tour.mergedInto) ?? null : null;
+  const mergedHere = (tour?.mergedTours ?? []).filter((m) => !unmergedIds.includes(m.id));
+  const isMergedAway = !!tour?.mergedInto && !unmergedIds.includes(tour.id);
+
+  const handleUnmerge = async (id: string, name: string) => {
+    if (unmergingId) return;
+    setUnmergingId(id);
+    try {
+      await unmergeTour(id);
+      setUnmergedIds((ids) => [...ids, id]);
+      toast({ title: "Tour unmerged", description: `"${name}" is back as a draft.` });
+    } catch (err) {
+      toast({
+        title: "Not unmerged",
+        description: err instanceof Error ? err.message : "Failed to unmerge tour",
+        variant: "destructive",
+      });
+    } finally {
+      setUnmergingId(null);
+    }
+  };
+
   const saveTour = async (data: any) => {
     setIsSubmitting(true);
     // Force the scheduled-publish value into the payload. It's an unregistered
@@ -1413,6 +1448,12 @@ export default function TourForm({ onClose, onSubmit, tour, isLoading = false }:
         }
         if (Object.keys(mu).length) await updateTourMedia(tour.id, mu);
         toast({ title: "Saved", description: "Tour updated successfully." });
+        // A "new version" just went live: offer to merge the tour it replaces,
+        // so the trip keeps one tour (bookings, reviews and links follow).
+        if (data.status === "active" && replacedTour && !replacedTour.mergedInto && !replacedMerged) {
+          setMergePreselect([replacedTour.id]);
+          setMergeOpen(true);
+        }
       } else {
         const id = await onSubmit(data);
         const tourId = typeof id === "string" ? id : "";
@@ -1455,6 +1496,78 @@ export default function TourForm({ onClose, onSubmit, tour, isLoading = false }:
         </div>
       )}
 
+      {/* ── Merge banners (src/lib/tour-merge.ts) ─────────────────────────── */}
+      {isMergedAway && (
+        <div className="bg-midnight px-4 py-2.5 text-sm text-white md:px-8">
+          <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2">
+            <span className="flex items-center gap-2">
+              <GitMerge className="h-4 w-4 shrink-0" />
+              Merged into “{mainTourOfThis?.name ?? "another tour"}”. Its bookings, reviews
+              and web address count as that tour, and it stays archived.
+            </span>
+            <button
+              type="button"
+              onClick={() => tour && handleUnmerge(tour.id, tour.name)}
+              disabled={!!unmergingId}
+              className="rounded-md border border-white/40 px-3 py-1 text-xs hover:bg-white/10"
+            >
+              {unmergingId === tour?.id ? "Unmerging…" : "Unmerge"}
+            </button>
+          </div>
+        </div>
+      )}
+      {replacedTour && !replacedTour.mergedInto && !replacedMerged && (
+        <div className="border-b border-royal-purple/20 bg-royal-purple/5 px-4 py-2.5 text-sm text-midnight md:px-8">
+          <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2">
+            <span className="flex items-center gap-2">
+              <GitMerge className="h-4 w-4 shrink-0 text-royal-purple" />
+              New version of “{replacedTour.name}”. When you publish this tour you’ll be
+              asked to merge the old one into it, so the trip keeps one tour.
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                setMergePreselect([replacedTour.id]);
+                setMergeOpen(true);
+              }}
+              className="rounded-md border border-royal-purple/40 px-3 py-1 text-xs text-royal-purple hover:bg-royal-purple/10"
+            >
+              Merge now
+            </button>
+          </div>
+        </div>
+      )}
+      {mergedHere.length > 0 && (
+        <div className="border-b border-border bg-white px-4 py-2.5 text-sm text-midnight md:px-8">
+          <div className="mx-auto max-w-7xl space-y-1">
+            <p className="flex items-center gap-2 font-medium">
+              <GitMerge className="h-4 w-4 text-royal-purple" />
+              Merged into this tour (their bookings, reviews and URLs count as this tour):
+            </p>
+            <ul className="flex flex-wrap gap-2">
+              {mergedHere.map((m) => (
+                <li
+                  key={m.id}
+                  className="flex items-center gap-2 rounded-md border border-border px-2 py-1 text-xs"
+                >
+                  <span>
+                    {m.name} <span className="text-dark-gray">({m.tourCode || "no code"})</span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => handleUnmerge(m.id, m.name)}
+                    disabled={!!unmergingId}
+                    className="text-royal-purple hover:underline"
+                  >
+                    {unmergingId === m.id ? "Unmerging…" : "Unmerge"}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+      )}
+
       {/* ── Editor toolbar ─────────────────────────────────────────────────── */}
       {/* Mobile nav scrolls with page; desktop navbar is sticky h-16 — sit flush on mobile, below navbar on desktop */}
       <div className="sticky top-0 lg:top-16 z-30 bg-white border-b border-light-grey shadow-xsmall">
@@ -1473,7 +1586,7 @@ export default function TourForm({ onClose, onSubmit, tour, isLoading = false }:
             {/* Desktop: all controls in one row */}
             <div className="hidden md:flex items-center gap-3">
               {/* Status badge */}
-              <Select value={w("status")} onValueChange={(v) => sv("status", v)}>
+              <Select value={w("status")} onValueChange={(v) => sv("status", v)} disabled={isMergedAway}>
                 <SelectTrigger className="h-8 text-xs border-border w-28">
                   <SelectValue />
                 </SelectTrigger>
@@ -1627,7 +1740,7 @@ export default function TourForm({ onClose, onSubmit, tour, isLoading = false }:
 
             {/* Mobile: status + save only */}
             <div className="flex md:hidden items-center gap-2">
-              <Select value={w("status")} onValueChange={(v) => sv("status", v)}>
+              <Select value={w("status")} onValueChange={(v) => sv("status", v)} disabled={isMergedAway}>
                 <SelectTrigger className="h-8 text-xs border-border w-24">
                   <SelectValue />
                 </SelectTrigger>
@@ -2729,6 +2842,27 @@ export default function TourForm({ onClose, onSubmit, tour, isLoading = false }:
           </div>{/* end page container */}
         </form>
 
+        {tour && (
+          <MergeToursDialog
+            open={mergeOpen}
+            mainTour={tour}
+            allTours={allTours ?? []}
+            preselectIds={mergePreselect}
+            onOpenChange={setMergeOpen}
+            onMerged={() => {
+              if (replacedTour && mergePreselect.includes(replacedTour.id)) setReplacedMerged(true);
+              getAllTours()
+                .then((tours) => {
+                  setAllTours(tours);
+                  // Show the redirects the merge added (the server keeps them
+                  // even if this form saves its older list).
+                  const fresh = tours.find((t) => t.id === tour.id);
+                  if (fresh?.previousSlugs) form.setValue("previousSlugs", fresh.previousSlugs as any);
+                })
+                .catch(() => {});
+            }}
+          />
+        )}
         <TourSettingsPanel
           open={panelOpen}
           onClose={() => setPanelOpen(false)}
