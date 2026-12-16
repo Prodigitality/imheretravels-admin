@@ -13,27 +13,29 @@ export type PatchNote = {
 export const PATCH_NOTES: PatchNote[] = [
   {
     slug: "second-late-fee",
-    title: "Second Late Fee (Off Until Switched On)",
+    title: "Second Late Fee",
     description:
-      "Instalments still unpaid 14 days after their due date can get a second 3% late fee with its own notice, for bookings made after the T&C update. Off until an admin sets the start date in Bookings → Late Fees. Waived fees are no longer charged again.",
+      "Live since 16 Dec 2026: for bookings made on or after that date, an instalment still unpaid 14 days after its due date gets a second 3% late fee with its own notice. Waived fees are no longer charged again.",
     date: "2026-12-16",
     version: "1.6.0",
     categories: ["feature", "fix"],
     content: `# Second Late Fee
 
+**Live since 16 December 2026**, the day the updated Terms & Conditions were published.
+
 ## The rule (T&C section 9)
 
-For bookings made **on or after the start date**:
+For bookings made **on or after 16 December 2026**:
 
 1. **2 days** after an instalment's due date: a 3% late fee and the Late Fee Notice (as before).
 2. **14 days** after the due date, if still unpaid: a **second 3% fee** and a **Second Late Fee Notice**. Never more than two fees per instalment.
 3. **3 days after the second notice**, if still unpaid, we **may** cancel the booking. This is never automatic: contact the guest first, then decide.
 
-Bookings made before the start date keep the one-time fee and the current wording.
+Bookings made before 16 December 2026 keep the one-time fee and the earlier wording.
 
-## Switching it on
+## The setting
 
-Bookings → **Late Fees** → **Second Late Fee** → set the date the T&C update went live. Until a date is set, no second fee is charged. **Turn off** stops it again.
+Bookings → **Late Fees** → **Second Late Fee** shows the start date (16 Dec 2026). Only change it together with the T&C. **Turn off** stops the second fee for everyone.
 
 ## What you'll see
 
