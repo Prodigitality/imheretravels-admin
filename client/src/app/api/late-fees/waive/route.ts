@@ -102,6 +102,14 @@ export async function POST(request: NextRequest) {
         [`${termKey}LateFeeAppliedAt`]: deleteField(),
         [`${termKey}LateFeesNoticeLink`]: deleteField(),
         [`${termKey}LateFeeNoticeSentAt`]: deleteField(),
+        // The penalty field holds both fees, so waiving removes both.
+        [`${termKey}SecondLateFeeAmount`]: deleteField(),
+        [`${termKey}SecondLateFeeAppliedAt`]: deleteField(),
+        [`${termKey}SecondLateFeeNoticeLink`]: deleteField(),
+        [`${termKey}SecondLateFeeNoticeSentAt`]: deleteField(),
+        // Without this marker the nightly checker would see an overdue,
+        // fee-less term and charge it again.
+        [`${termKey}LateFeeWaivedAt`]: nowTs,
         remainingBalance: nextRemaining,
         totalLateFees: nextTotalLateFees,
         updatedAt: nowTs,

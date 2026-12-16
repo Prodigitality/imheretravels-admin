@@ -83,3 +83,98 @@ export function isDueDateChargeable(
   const from = toDateValue(chargeDueFrom);
   return !from || dueDate.getTime() >= from.getTime();
 }
+
+// ─── Second late fee (T&C §9, approved Dec 2026) ──────────────────────────────
+//
+// For bookings reserved on/after config/late-fees `secondLateFeeFrom` (the day
+// the T&C update went live), an instalment still unpaid SECOND_LATE_FEE_DAYS
+// after its due date gets one more fee of penaltyPercent% of the instalment —
+// at most two fees per instalment. The booking may then be cancelled
+// SECOND_NOTICE_CANCEL_DAYS after the second notice; that is a staff decision,
+// never automatic.
+//
+// `secondLateFeeFrom` unset → the second fee is off for everyone. Bookings
+// reserved before it keep the one-time fee they were sold under.
+//
+// Storage: `{term}LateFeesPenalty` stays the term's TOTAL late fees (first +
+// second), so balances, totals and refunds need no changes. The second fee is
+// recorded in `{term}SecondLateFeeAmount` / `{term}SecondLateFeeAppliedAt`.
+
+/** An unpaid instalment gets its second fee this many days after its due date. */
+export const SECOND_LATE_FEE_DAYS = 14;
+
+/** Days after the second notice before the booking may be cancelled. */
+export const SECOND_NOTICE_CANCEL_DAYS = 3;
+
+/** `emailTemplates` name of the notice sent with the second fee. */
+export const SECOND_LATE_FEE_TEMPLATE_NAME = "Second Late Fee Notice";
+
+/** Whether a booking falls under the second-late-fee policy. */
+export function usesSecondLateFee(
+  reservationDate: unknown,
+  secondLateFeeFrom: unknown,
+): boolean {
+  const from = toDateValue(secondLateFeeFrom);
+  const res = toDateValue(reservationDate);
+  return !!from && !!res && res.getTime() >= from.getTime();
+}
+
+/**
+ * Bookings that never get late fees: on hold, elapsed (the tour has run) or
+ * cancelled — there is nothing left to nudge the guest towards.
+ */
+export function isLateFeeExempt(booking: {
+  onHold?: unknown;
+  bookingStatus?: unknown;
+  reasonForCancellation?: unknown;
+}): boolean {
+  const status = String(booking.bookingStatus ?? "").toLowerCase();
+  return (
+    booking.onHold === true ||
+    status === "on hold" ||
+    status === "elapsed" ||
+    status.includes("cancelled") ||
+    String(booking.reasonForCancellation ?? "").trim() !== ""
+  );
+}
+
+/** A stored fee or amount as a number; tolerates hand-entered strings ("£9.99"). */
+export function toFeeAmount(value: unknown): number {
+  if (typeof value === "number") return Number.isFinite(value) ? value : 0;
+  if (typeof value === "string") {
+    const n = Number(value.replace(/[^0-9.-]/g, ""));
+    return Number.isFinite(n) ? n : 0;
+  }
+  return 0;
+}
+
+/**
+ * Whether one instalment is due its second late fee now. Requires the first
+ * fee to be on the term (and not waived): the second fee is never the only one.
+ */
+export function isSecondLateFeeDue(input: {
+  reservationDate: unknown;
+  secondLateFeeFrom: unknown;
+  chargeDueFrom?: unknown;
+  dueDate: Date | null;
+  datePaid: unknown;
+  termAmount: unknown;
+  firstPenalty: unknown;
+  firstAppliedAt: unknown;
+  secondAppliedAt: unknown;
+  waivedAt: unknown;
+  now: Date;
+}): boolean {
+  if (!usesSecondLateFee(input.reservationDate, input.secondLateFeeFrom)) {
+    return false;
+  }
+  if (!input.dueDate || toDateValue(input.datePaid)) return false;
+  if (toFeeAmount(input.termAmount) <= 0) return false;
+  if (!(toFeeAmount(input.firstPenalty) > 0) || !input.firstAppliedAt) return false;
+  if (input.secondAppliedAt || input.waivedAt) return false;
+  if (!isDueDateChargeable(input.dueDate, input.chargeDueFrom)) return false;
+
+  const cutoff = new Date(input.dueDate.getTime());
+  cutoff.setDate(cutoff.getDate() + SECOND_LATE_FEE_DAYS);
+  return input.now.getTime() >= cutoff.getTime();
+}

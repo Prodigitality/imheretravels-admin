@@ -12,6 +12,46 @@ export type PatchNote = {
 
 export const PATCH_NOTES: PatchNote[] = [
   {
+    slug: "second-late-fee",
+    title: "Second Late Fee (Off Until Switched On)",
+    description:
+      "Instalments still unpaid 14 days after their due date can get a second 3% late fee with its own notice, for bookings made after the T&C update. Off until an admin sets the start date in Bookings → Late Fees. Waived fees are no longer charged again.",
+    date: "2026-12-16",
+    version: "1.6.0",
+    categories: ["feature", "fix"],
+    content: `# Second Late Fee
+
+## The rule (T&C section 9)
+
+For bookings made **on or after the start date**:
+
+1. **2 days** after an instalment's due date: a 3% late fee and the Late Fee Notice (as before).
+2. **14 days** after the due date, if still unpaid: a **second 3% fee** and a **Second Late Fee Notice**. Never more than two fees per instalment.
+3. **3 days after the second notice**, if still unpaid, we **may** cancel the booking. This is never automatic: contact the guest first, then decide.
+
+Bookings made before the start date keep the one-time fee and the current wording.
+
+## Switching it on
+
+Bookings → **Late Fees** → **Second Late Fee** → set the date the T&C update went live. Until a date is set, no second fee is charged. **Turn off** stops it again.
+
+## What you'll see
+
+- **Late Fee** column: the total for the instalment, with "incl. 2nd fee £X" underneath.
+- **Open 2nd Notice** next to Open Notice.
+- For bookings on the new rule, the first Late Fee Notice now says a second fee follows at 14 days, instead of "cancelled within 3 days".
+- The guest's booking page shows "+ £X late fees" when there are two.
+
+## Waive
+
+**Waive** removes both fees on the instalment. A waived instalment is now marked as waived, so the nightly check no longer charges it again (before this fix it could). Sending a notice from the row still charges the fee if you decide to.
+
+## Also fixed
+
+**Send Notice to All Pending** no longer charges bookings that are cancelled, on hold or past their tour date. The nightly check already skipped these.
+`,
+  },
+  {
     slug: "terms-and-conditions-editor",
     title: "Terms & Conditions Editor",
     description:

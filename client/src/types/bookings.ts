@@ -150,18 +150,42 @@ export interface Booking {
   // Late fees (term-level)
   p1LateFeesPenalty?: number;
   p1LateFeeAppliedAt?: Date | Timestamp;
+  /** Second late fee (T&C §9); p1LateFeesPenalty already includes it. */
+  p1SecondLateFeeAmount?: number;
+  p1SecondLateFeeAppliedAt?: Date | Timestamp;
+  p1SecondLateFeeNoticeLink?: string;
+  /** Set when staff waive the term's late fees; stops re-charging. */
+  p1LateFeeWaivedAt?: Date | Timestamp;
   p1LateFeesNoticeLink?: string;
 
   p2LateFeesPenalty?: number;
   p2LateFeeAppliedAt?: Date | Timestamp;
+  /** Second late fee (T&C §9); p2LateFeesPenalty already includes it. */
+  p2SecondLateFeeAmount?: number;
+  p2SecondLateFeeAppliedAt?: Date | Timestamp;
+  p2SecondLateFeeNoticeLink?: string;
+  /** Set when staff waive the term's late fees; stops re-charging. */
+  p2LateFeeWaivedAt?: Date | Timestamp;
   p2LateFeesNoticeLink?: string;
 
   p3LateFeesPenalty?: number;
   p3LateFeeAppliedAt?: Date | Timestamp;
+  /** Second late fee (T&C §9); p3LateFeesPenalty already includes it. */
+  p3SecondLateFeeAmount?: number;
+  p3SecondLateFeeAppliedAt?: Date | Timestamp;
+  p3SecondLateFeeNoticeLink?: string;
+  /** Set when staff waive the term's late fees; stops re-charging. */
+  p3LateFeeWaivedAt?: Date | Timestamp;
   p3LateFeesNoticeLink?: string;
 
   p4LateFeesPenalty?: number;
   p4LateFeeAppliedAt?: Date | Timestamp;
+  /** Second late fee (T&C §9); p4LateFeesPenalty already includes it. */
+  p4SecondLateFeeAmount?: number;
+  p4SecondLateFeeAppliedAt?: Date | Timestamp;
+  p4SecondLateFeeNoticeLink?: string;
+  /** Set when staff waive the term's late fees; stops re-charging. */
+  p4LateFeeWaivedAt?: Date | Timestamp;
   p4LateFeesNoticeLink?: string;
 
   // Cancellation management

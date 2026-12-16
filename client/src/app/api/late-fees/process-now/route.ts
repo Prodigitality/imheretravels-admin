@@ -19,6 +19,13 @@ import GmailApiService from "@/lib/gmail/gmail-api-service";
 import {
   getLateFeeGraceDays,
   isDueDateChargeable,
+  isLateFeeExempt,
+  isSecondLateFeeDue,
+  toFeeAmount,
+  usesSecondLateFee,
+  SECOND_LATE_FEE_DAYS,
+  SECOND_LATE_FEE_TEMPLATE_NAME,
+  SECOND_NOTICE_CANCEL_DAYS,
 } from "@/lib/late-fee-policy";
 
 type LateFeesConfig = {
@@ -26,6 +33,8 @@ type LateFeesConfig = {
   penaltyPercent?: number;
   graceDays?: number;
   chargeDueFrom?: any;
+  /** Reservation-date cutoff for the second late fee; unset = off. */
+  secondLateFeeFrom?: any;
   effectiveDate?: any;
 };
 
@@ -92,6 +101,160 @@ function getTermLabel(termKey: string): string {
 
 function getGmailSentUrl(messageId: string): string {
   return `https://mail.google.com/mail/u/0/#sent/${messageId}`;
+}
+
+function round2(value: number): number {
+  return Number(value.toFixed(2));
+}
+
+/**
+ * Charges one instalment's second late fee (see late-fee-policy.ts) and emails
+ * the Second Late Fee Notice. Mirrors applySecondLateFee in
+ * functions/src/scheduled-late-fees.ts. Re-checks every condition inside the
+ * transaction, so a payment or waiver that lands mid-run wins.
+ */
+async function applySecondLateFee(args: {
+  bookingRef: ReturnType<typeof doc>;
+  bookingDocId: string;
+  booking: Record<string, any>;
+  termKey: TermKey;
+  termIndex: number;
+  penaltyPercent: number;
+  config: LateFeesConfig;
+  template: { subject?: string; content?: string };
+  gmailService: GmailApiService;
+  now: Date;
+}): Promise<{ applied: boolean; emailed: boolean }> {
+  const { bookingRef, bookingDocId, booking, termKey, termIndex, config, now } =
+    args;
+  const termLabel = getTermLabel(termKey);
+  const appliedAt = Timestamp.now();
+
+  const outcome = await runTransaction(db, async (transaction) => {
+    const fresh = ((await transaction.get(bookingRef)).data() || {}) as Record<
+      string,
+      any
+    >;
+    if (isLateFeeExempt(fresh)) return null;
+
+    const dueDate = parseTermDueDate(fresh[`${termKey}DueDate`], termIndex);
+    const due = isSecondLateFeeDue({
+      reservationDate: fresh.reservationDate,
+      secondLateFeeFrom: config.secondLateFeeFrom,
+      chargeDueFrom: config.chargeDueFrom,
+      dueDate,
+      datePaid: fresh[`${termKey}DatePaid`],
+      termAmount: fresh[`${termKey}Amount`],
+      firstPenalty: fresh[`${termKey}LateFeesPenalty`],
+      firstAppliedAt: fresh[`${termKey}LateFeeAppliedAt`],
+      secondAppliedAt: fresh[`${termKey}SecondLateFeeAppliedAt`],
+      waivedAt: fresh[`${termKey}LateFeeWaivedAt`],
+      now,
+    });
+    if (!due || !dueDate) return null;
+
+    const termAmount = toFeeAmount(fresh[`${termKey}Amount`]);
+    const firstFee = toFeeAmount(fresh[`${termKey}LateFeesPenalty`]);
+    const secondFee = round2((termAmount * args.penaltyPercent) / 100);
+    const termTotal = round2(firstFee + secondFee);
+    const remaining = round2(toFeeAmount(fresh.remainingBalance) + secondFee);
+
+    transaction.update(bookingRef, {
+      [`${termKey}LateFeesPenalty`]: termTotal,
+      [`${termKey}SecondLateFeeAmount`]: secondFee,
+      [`${termKey}SecondLateFeeAppliedAt`]: appliedAt,
+      remainingBalance: remaining,
+      totalLateFees: round2(toFeeAmount(fresh.totalLateFees) + secondFee),
+      updatedAt: appliedAt,
+    });
+
+    return { dueDate, termAmount, firstFee, secondFee, termTotal, remaining };
+  });
+
+  if (!outcome) return { applied: false, emailed: false };
+
+  if (!booking.emailAddress) {
+    console.warn(
+      `Second late fee applied but no recipient email for booking ${bookingDocId} term ${termLabel}`,
+    );
+    return { applied: true, emailed: false };
+  }
+
+  const dueDateText = outcome.dueDate.toLocaleDateString("en-CA", {
+    timeZone: "Asia/Manila",
+  });
+  const daysOverdue = Math.max(
+    0,
+    Math.floor((now.getTime() - outcome.dueDate.getTime()) / 86_400_000),
+  );
+  const variables = {
+    fullName: booking.fullName || "Customer",
+    paymentTerm: termLabel,
+    bookingCode: booking.bookingId || booking.bookingCode || bookingDocId,
+    tourPackageName: booking.tourPackageName || "",
+    originalAmount: formatGBP(outcome.termAmount),
+    firstLateFeeAmount: formatGBP(outcome.firstFee),
+    lateFeeAmount: formatGBP(outcome.secondFee),
+    totalLateFeeAmount: formatGBP(outcome.termTotal),
+    dueDate: dueDateText,
+    daysOverdue,
+    secondLateFeeDays: SECOND_LATE_FEE_DAYS,
+    cancelAfterDays: SECOND_NOTICE_CANCEL_DAYS,
+    updatedRemainingBalance: formatGBP(outcome.remaining),
+    bookingStatusUrl: booking.access_token
+      ? `https://admin.imheretravels.com/booking-status/${booking.access_token}`
+      : "",
+  };
+
+  try {
+    const sendResult = await args.gmailService.sendEmail({
+      to: booking.emailAddress,
+      subject: EmailTemplateService.processTemplate(
+        args.template.subject ||
+          "Second Late Fee Applied to {{ paymentTerm }} — Booking {{ bookingCode }}",
+        variables,
+      ),
+      htmlContent: EmailTemplateService.processTemplate(
+        args.template.content || "",
+        variables,
+      ),
+    });
+    const noticeUrl = getGmailSentUrl(sendResult.messageId);
+
+    await updateDoc(bookingRef, {
+      [`${termKey}SecondLateFeeNoticeLink`]: noticeUrl,
+      [`${termKey}SecondLateFeeNoticeSentAt`]: Timestamp.now(),
+      updatedAt: Timestamp.now(),
+    });
+    await addDoc(collection(db, "lateFeeNotices"), {
+      bookingDocumentId: bookingDocId,
+      bookingId: variables.bookingCode,
+      paymentTerm: termLabel,
+      feeNumber: 2,
+      recipientName: booking.fullName || "",
+      recipientEmail: booking.emailAddress || "",
+      tourPackageName: booking.tourPackageName || "",
+      originalAmount: outcome.termAmount,
+      lateFeeAmount: outcome.secondFee,
+      totalLateFeeAmount: outcome.termTotal,
+      dueDate: dueDateText,
+      daysOverdue,
+      updatedRemainingBalance: outcome.remaining,
+      status: "sent",
+      sentEmailLink: noticeUrl,
+      sentAt: Timestamp.now(),
+      source: "manual-process-now",
+      createdAt: Timestamp.now(),
+      lastModified: Timestamp.now(),
+    });
+    return { applied: true, emailed: true };
+  } catch (sendError) {
+    console.error(
+      `Second late fee email send failed for booking ${bookingDocId} term ${termLabel}`,
+      sendError,
+    );
+    return { applied: true, emailed: false };
+  }
 }
 
 export async function POST(request: NextRequest) {
@@ -162,6 +325,21 @@ export async function POST(request: NextRequest) {
     const templateData = templateDoc?.data() ?? null;
     const gmailService = new GmailApiService();
 
+    // The second fee is only charged with its own notice: no active template
+    // → no second fees this run.
+    const secondTemplateSnapshot = await getDocs(
+      query(
+        collection(db, "emailTemplates"),
+        where("name", "==", SECOND_LATE_FEE_TEMPLATE_NAME),
+        limit(5),
+      ),
+    );
+    const secondTemplate =
+      (secondTemplateSnapshot.docs
+        .find((entry) => entry.data()?.status === "active")
+        ?.data() as { subject?: string; content?: string } | undefined) ??
+      null;
+
     const bookingsSnapshot = await getDocs(
       query(
         collection(db, "bookings"),
@@ -175,6 +353,11 @@ export async function POST(request: NextRequest) {
     for (const bookingDoc of bookingsSnapshot.docs) {
       const booking = bookingDoc.data() as Record<string, any>;
       const bookingRef = bookingDoc.ref;
+
+      // Same exemptions as the nightly checker: on hold, elapsed, cancelled.
+      if (isLateFeeExempt(booking)) {
+        continue;
+      }
 
       const graceDays = getLateFeeGraceDays(
         booking.reservationDate,
@@ -208,8 +391,41 @@ export async function POST(request: NextRequest) {
           booking[`${termKey}LateFeesPenalty`] || 0,
         );
         const existingAppliedAt = booking[`${termKey}LateFeeAppliedAt`];
+        const waivedAt = booking[`${termKey}LateFeeWaivedAt`];
 
-        if (existingPenalty > 0 || existingAppliedAt) {
+        if (existingPenalty > 0 || existingAppliedAt || waivedAt) {
+          // First fee already on (or waived) — the second fee may be due.
+          if (
+            secondTemplate &&
+            isSecondLateFeeDue({
+              reservationDate: booking.reservationDate,
+              secondLateFeeFrom: config.secondLateFeeFrom,
+              chargeDueFrom: config.chargeDueFrom,
+              dueDate,
+              datePaid,
+              termAmount,
+              firstPenalty: existingPenalty,
+              firstAppliedAt: existingAppliedAt,
+              secondAppliedAt: booking[`${termKey}SecondLateFeeAppliedAt`],
+              waivedAt,
+              now,
+            })
+          ) {
+            const result = await applySecondLateFee({
+              bookingRef,
+              bookingDocId: bookingDoc.id,
+              booking,
+              termKey,
+              termIndex: index,
+              penaltyPercent,
+              config,
+              template: secondTemplate,
+              gmailService,
+              now,
+            });
+            if (result.applied) appliedCount += 1;
+            if (result.emailed) emailedCount += 1;
+          }
           continue;
         }
 
@@ -245,6 +461,15 @@ export async function POST(request: NextRequest) {
           }),
           daysOverdue,
           graceDays,
+          // Set only for bookings on the second-fee policy; the Late Fee
+          // Notice then explains the second fee instead of "one-time".
+          secondLateFeeDays: usesSecondLateFee(
+            booking.reservationDate,
+            config.secondLateFeeFrom,
+          )
+            ? SECOND_LATE_FEE_DAYS
+            : "",
+          cancelAfterDays: SECOND_NOTICE_CANCEL_DAYS,
           updatedRemainingBalance: formatGBP(updatedRemainingBalance),
           bookingStatusUrl,
         };
@@ -286,7 +511,8 @@ export async function POST(request: NextRequest) {
             !isDueDateChargeable(freshDueDate, config.chargeDueFrom) ||
             freshDatePaid ||
             freshPenalty > 0 ||
-            freshAppliedAt
+            freshAppliedAt ||
+            freshData[`${termKey}LateFeeWaivedAt`]
           ) {
             return false;
           }

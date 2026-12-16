@@ -42,6 +42,10 @@ import {
 import { toast } from "@/hooks/use-toast";
 import { Pencil, Save, X, Play } from "lucide-react";
 import ScheduledEmailService from "@/services/scheduled-email-service";
+import {
+  SECOND_LATE_FEE_DAYS,
+  toFeeAmount,
+} from "@/lib/late-fee-policy";
 import LateFeeNoticeComposerModal from "@/app/(protected)/bookings/components/LateFeeNoticeComposerModal";
 
 type TermKey = "p1" | "p2" | "p3" | "p4";
@@ -68,6 +72,10 @@ interface LateFeeRow {
   dueDate: Date | null;
   amount: number;
   penalty: number;
+  /** Second late fee on this term (already included in `penalty`). */
+  secondFee: number;
+  secondNoticeLink?: string;
+  isWaived: boolean;
   remainingBalance: number;
   daysOverdue: number;
   hasOverdueUnpaid: boolean;
@@ -132,6 +140,11 @@ function formatGBP(value: number): string {
   }).format(value || 0);
 }
 
+/** YYYY-MM-DD of a moment, in Manila time (the business's calendar). */
+function toManilaIsoDate(value: Date): string {
+  return value.toLocaleDateString("en-CA", { timeZone: "Asia/Manila" });
+}
+
 function formatDate(value: Date | null): string {
   if (!value) return "-";
   return value.toLocaleDateString("en-GB", { timeZone: "Asia/Manila" });
@@ -142,6 +155,10 @@ export default function LateFeesSection() {
   const [quickSort, setQuickSort] = useState<LateFeesSortKey>("overdue-desc");
   const [busyRowId, setBusyRowId] = useState<string | null>(null);
   const [effectiveDate, setEffectiveDate] = useState("");
+  // config/late-fees secondLateFeeFrom as YYYY-MM-DD ("" = second fee off).
+  const [secondFeeFrom, setSecondFeeFrom] = useState("");
+  const [draftSecondFeeFrom, setDraftSecondFeeFrom] = useState("");
+  const [isEditingSecondFee, setIsEditingSecondFee] = useState(false);
   const [draftEffectiveDate, setDraftEffectiveDate] = useState("");
   const [isEditingEffectiveDate, setIsEditingEffectiveDate] = useState(false);
   const [isSavingConfig, setIsSavingConfig] = useState(false);
@@ -172,6 +189,8 @@ export default function LateFeesSection() {
         if (!snapshot.exists()) return;
 
         const config = snapshot.data();
+        const secondFrom = asDate(config.secondLateFeeFrom);
+        setSecondFeeFrom(secondFrom ? toManilaIsoDate(secondFrom) : "");
         const parsedDate = asDate(config.effectiveDate);
         if (parsedDate) {
           const isoDate = parsedDate.toISOString().slice(0, 10);
@@ -249,6 +268,13 @@ export default function LateFeesSection() {
         const noticeLink = String(
           (booking as any)[`${termKey}LateFeesNoticeLink`] || "",
         );
+        const secondFee = toFeeAmount(
+          (booking as any)[`${termKey}SecondLateFeeAmount`],
+        );
+        const secondNoticeLink = String(
+          (booking as any)[`${termKey}SecondLateFeeNoticeLink`] || "",
+        );
+        const isWaived = !!(booking as any)[`${termKey}LateFeeWaivedAt`];
 
         const hasOverdueUnpaid =
           !!dueDate && !datePaid && dueDate.getTime() < now.getTime();
@@ -280,6 +306,9 @@ export default function LateFeesSection() {
           dueDate,
           amount,
           penalty,
+          secondFee,
+          secondNoticeLink,
+          isWaived,
           remainingBalance: Number(booking.remainingBalance || 0),
           daysOverdue,
           hasOverdueUnpaid,
@@ -420,6 +449,41 @@ export default function LateFeesSection() {
       toast({
         title: "Error",
         description: "Failed to update late-fees effective date.",
+        variant: "destructive",
+      });
+    } finally {
+      setIsSavingConfig(false);
+    }
+  };
+
+  const handleSaveSecondFeeFrom = async (value: string) => {
+    setIsSavingConfig(true);
+    try {
+      await setDoc(
+        doc(db, "config", "late-fees"),
+        {
+          // Midnight Manila, matching how reservation dates are compared.
+          secondLateFeeFrom: value
+            ? Timestamp.fromDate(new Date(`${value}T00:00:00+08:00`))
+            : null,
+          updatedAt: Timestamp.now(),
+        },
+        { merge: true },
+      );
+      toast({
+        title: "Saved",
+        description: value
+          ? `Second late fee on for bookings reserved from ${formatDate(
+              new Date(`${value}T00:00:00+08:00`),
+            )}.`
+          : "Second late fee turned off.",
+      });
+      setIsEditingSecondFee(false);
+    } catch (error) {
+      console.error(error);
+      toast({
+        title: "Error",
+        description: "Failed to update the second late fee setting.",
         variant: "destructive",
       });
     } finally {
@@ -668,6 +732,80 @@ export default function LateFeesSection() {
         </div>
       </div>
 
+      <div className="flex flex-col gap-3 rounded-md border bg-white p-3 md:flex-row md:items-end md:justify-between">
+        <div className="space-y-1">
+          <p className="text-sm font-medium">Second Late Fee</p>
+          <p className="text-xs text-muted-foreground">
+            A second 3% fee when an instalment is still unpaid{" "}
+            {SECOND_LATE_FEE_DAYS} days after its due date, with its own
+            notice. Applies only to bookings reserved on or after this date
+            (the day the T&amp;C update went live). Cancelling stays a staff
+            decision.
+          </p>
+        </div>
+
+        <div className="flex w-full flex-col gap-2 md:w-auto md:flex-row md:items-center">
+          {isEditingSecondFee ? (
+            <>
+              <Button
+                size="icon"
+                onClick={() => handleSaveSecondFeeFrom(draftSecondFeeFrom)}
+                disabled={isSavingConfig || !draftSecondFeeFrom}
+                title="Save"
+              >
+                <Save className="h-4 w-4" />
+              </Button>
+              <Button
+                size="icon"
+                variant="outline"
+                onClick={() => setIsEditingSecondFee(false)}
+                disabled={isSavingConfig}
+                title="Cancel edit"
+              >
+                <X className="h-4 w-4" />
+              </Button>
+              <Input
+                type="date"
+                value={draftSecondFeeFrom}
+                onChange={(event) => setDraftSecondFeeFrom(event.target.value)}
+                className="md:w-[220px]"
+              />
+              {secondFeeFrom && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => handleSaveSecondFeeFrom("")}
+                  disabled={isSavingConfig}
+                >
+                  Turn off
+                </Button>
+              )}
+            </>
+          ) : (
+            <>
+              <div className="text-sm font-medium min-w-[160px]">
+                {secondFeeFrom ? (
+                  `From ${formatDate(new Date(`${secondFeeFrom}T00:00:00+08:00`))}`
+                ) : (
+                  <span className="text-muted-foreground">Off</span>
+                )}
+              </div>
+              <Button
+                size="icon"
+                variant="outline"
+                onClick={() => {
+                  setDraftSecondFeeFrom(secondFeeFrom);
+                  setIsEditingSecondFee(true);
+                }}
+                title="Edit second late fee start"
+              >
+                <Pencil className="h-4 w-4" />
+              </Button>
+            </>
+          )}
+        </div>
+      </div>
+
       <div className="flex flex-col gap-3 rounded-md border bg-white p-3 md:flex-row md:items-end">
         <div className="flex-1">
           <Input
@@ -777,7 +915,18 @@ export default function LateFeesSection() {
                       </TableCell>
                       <TableCell className="py-2">
                         {row.penalty > 0 ? (
-                          formatGBP(row.penalty)
+                          <div>
+                            <div>{formatGBP(row.penalty)}</div>
+                            {row.secondFee > 0 && (
+                              <div className="text-xs text-muted-foreground">
+                                incl. 2nd fee {formatGBP(row.secondFee)}
+                              </div>
+                            )}
+                          </div>
+                        ) : row.isWaived ? (
+                          <span className="text-xs text-muted-foreground">
+                            Waived
+                          </span>
                         ) : (
                           <span className="font-medium text-amber-600">
                             {formatGBP(
@@ -859,6 +1008,17 @@ export default function LateFeesSection() {
                             </span>
                           )}
 
+                          {row.secondNoticeLink && (
+                            <a
+                              href={row.secondNoticeLink}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="text-sm font-medium text-primary hover:underline"
+                            >
+                              Open 2nd Notice
+                            </a>
+                          )}
+
                           {row.penalty > 0 && (
                             <Button
                               size="sm"
@@ -919,9 +1079,11 @@ export default function LateFeesSection() {
             <AlertDialogTitle>Waive this late fee?</AlertDialogTitle>
             <AlertDialogDescription>
               {waiveRow
-                ? `This removes the ${waiveRow.term} late fee (${formatGBP(
+                ? `This removes the ${waiveRow.term} late ${
+                    waiveRow.secondFee > 0 ? "fees (both)" : "fee"
+                  } (${formatGBP(
                     waiveRow.penalty,
-                  )}) for ${waiveRow.bookingCode} — ${waiveRow.fullName}, restoring their balance. This action is logged.`
+                  )}) for ${waiveRow.bookingCode} — ${waiveRow.fullName}, restoring their balance. No late fee will be charged on this term again unless staff send a notice. This action is logged.`
                 : ""}
             </AlertDialogDescription>
           </AlertDialogHeader>

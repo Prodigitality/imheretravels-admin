@@ -4,6 +4,7 @@ import {
   db,
   addDoc,
   collection,
+  deleteField,
   doc,
   getDoc,
   getDocs,
@@ -16,13 +17,20 @@ import {
 } from "@/lib/server-firestore";
 import EmailTemplateService from "@/services/email-template-service";
 import GmailApiService from "@/lib/gmail/gmail-api-service";
-import { getLateFeeGraceDays } from "@/lib/late-fee-policy";
+import {
+  getLateFeeGraceDays,
+  toFeeAmount,
+  usesSecondLateFee,
+  SECOND_LATE_FEE_DAYS,
+  SECOND_NOTICE_CANCEL_DAYS,
+} from "@/lib/late-fee-policy";
 
 type TermKey = "p1" | "p2" | "p3" | "p4";
 
 type LateFeesConfig = {
   penaltyPercent?: number;
   graceDays?: number;
+  secondLateFeeFrom?: any;
 };
 
 function asDate(value: any): Date | null {
@@ -243,6 +251,8 @@ export async function POST(request: NextRequest) {
         transaction.update(bookingRef, {
           [`${termKey}LateFeesPenalty`]: penaltyAmount,
           [`${termKey}LateFeeAppliedAt`]: nowTimestamp,
+          // A staff member charging the fee again overrides an earlier waiver.
+          [`${termKey}LateFeeWaivedAt`]: deleteField(),
           remainingBalance: freshUpdatedRemaining,
           totalLateFees: Number(totalLateFees.toFixed(2)),
           updatedAt: nowTimestamp,
@@ -262,6 +272,14 @@ export async function POST(request: NextRequest) {
     penaltyAmount = Number(
       refreshedBooking?.[`${termKey}LateFeesPenalty`] || penaltyAmount,
     );
+    // This is the first-fee notice: once a second fee is on the term the
+    // stored penalty is the total, so show only the first fee here.
+    const secondFee = toFeeAmount(
+      refreshedBooking?.[`${termKey}SecondLateFeeAmount`],
+    );
+    if (secondFee > 0) {
+      penaltyAmount = Number(Math.max(0, penaltyAmount - secondFee).toFixed(2));
+    }
     remainingBalance = Number(
       refreshedBooking?.remainingBalance || booking.remainingBalance || 0,
     );
@@ -289,6 +307,13 @@ export async function POST(request: NextRequest) {
       }),
       daysOverdue,
       graceDays,
+      secondLateFeeDays: usesSecondLateFee(
+        refreshedBooking?.reservationDate,
+        config.secondLateFeeFrom,
+      )
+        ? SECOND_LATE_FEE_DAYS
+        : "",
+      cancelAfterDays: SECOND_NOTICE_CANCEL_DAYS,
       updatedRemainingBalance: formatGBP(remainingBalance),
       bookingStatusUrl,
     };

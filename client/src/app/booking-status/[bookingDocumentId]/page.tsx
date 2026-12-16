@@ -105,6 +105,10 @@ interface BookingData {
   p2LateFeeAppliedAt?: any;
   p3LateFeeAppliedAt?: any;
   p4LateFeeAppliedAt?: any;
+  p1SecondLateFeeAppliedAt?: any;
+  p2SecondLateFeeAppliedAt?: any;
+  p3SecondLateFeeAppliedAt?: any;
+  p4SecondLateFeeAppliedAt?: any;
   addOns?: unknown;
   sentEmailLink?: string;
   eventName?: string;
@@ -893,6 +897,10 @@ export default function BookingStatusPage() {
         amount: toNumber(amount),
         penalty,
         lateFeeAppliedAt,
+        // Two fees on this term (second late fee, T&C §9) → "late fees".
+        hasSecondLateFee:
+          id !== "full_payment" &&
+          !!booking[`${prefix}SecondLateFeeAppliedAt` as keyof BookingData],
         status,
         ...statusInfo,
       });
@@ -1360,7 +1368,8 @@ export default function BookingStatusPage() {
                                     </span>
                                     {term.penalty > 0 && (
                                       <span className="text-[10px] font-normal text-red-600">
-                                        + £{term.penalty.toFixed(2)} late fee
+                                        + £{term.penalty.toFixed(2)} late{" "}
+                                        {term.hasSecondLateFee ? "fees" : "fee"}
                                       </span>
                                     )}
                                   </div>
