@@ -23,15 +23,27 @@ export const PATCH_NOTES: PatchNote[] = [
 
 **Live since 16 December 2026**, the day the updated Terms & Conditions were published.
 
-## The rule (T&C section 9)
+## All late fee rules (T&C section 9)
 
-For bookings made **on or after 16 December 2026**:
+### By booking date
 
-1. **2 days** after an instalment's due date: a 3% late fee and the Late Fee Notice (as before).
-2. **14 days** after the due date, if still unpaid: a **second 3% fee** and a **Second Late Fee Notice**. Never more than two fees per instalment.
-3. **3 days after the second notice**, if still unpaid, we **may** cancel the booking. This is never automatic: contact the guest first, then decide.
+| Booking made | First fee (3%) | Second fee (3%) | We may cancel |
+|---|---|---|---|
+| Before 24 Sep 2026 | 3 days after the due date | None | 3 days after the late fee notice |
+| 24 Sep – 15 Dec 2026 | 2 days after the due date | None | 3 days after the late fee notice |
+| From 16 Dec 2026 | 2 days after the due date | 14 days after the due date | 3 days after the second notice |
 
-Bookings made before 16 December 2026 keep the one-time fee and the earlier wording.
+### For every booking
+
+- Each fee is **3% of that instalment** (P1–P4), added to the remaining balance. There are no late fees on Full Payment.
+- Every fee comes with its own email notice showing the overdue instalment, the fee and the new balance.
+- Fees apply only while the instalment is unpaid. **At most two fees** per instalment, and only one for bookings made before 16 Dec 2026.
+- **No fees** on bookings that are on hold, cancelled or past their tour date.
+- **No automatic fees** on bookings reserved before the Late Fees Effective Date shown at the top of the Late Fees tab.
+- **Cancelling is never automatic.** Contact the guest first, then decide.
+- **Late fees are non-refundable**, including when the booking is cancelled. The 10% admin fee is not charged on them.
+- Waiving a fee is at our discretion. Use **Waive** in the Late Fees tab, never by editing the booking sheet.
+- Fees are checked every night at **2:00 AM (Manila)**. **Send Notice to All Pending** runs the same check straight away.
 
 ## The setting
 
