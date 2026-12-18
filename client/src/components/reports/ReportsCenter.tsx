@@ -19,6 +19,7 @@ import {
   RefreshCw,
   Calendar,
   Globe,
+  Tag,
 } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/hooks/use-toast";
@@ -430,6 +431,20 @@ export default function ReportsCenter() {
             <div>
               <h2 className="text-sm font-semibold text-gray-700 mb-2">Detailed Reports</h2>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                <Card
+                  className="cursor-pointer hover:shadow-md hover:border-royal-purple/40 transition-all"
+                  onClick={() => router.push("/reports/sales")}
+                >
+                  <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                    <CardTitle className="text-sm font-medium">Sale report</CardTitle>
+                    <Tag className="h-4 w-4 text-muted-foreground" />
+                  </CardHeader>
+                  <CardContent>
+                    <p className="text-xs text-muted-foreground">
+                      Live results for a sale: slots, reservations, deposits and unpaid holds
+                    </p>
+                  </CardContent>
+                </Card>
                 <Card
                   className="cursor-pointer hover:shadow-md hover:border-royal-purple/40 transition-all"
                   onClick={() => router.push(`/reports/customers?start=${dateRange.startDate}&end=${dateRange.endDate}`)}
