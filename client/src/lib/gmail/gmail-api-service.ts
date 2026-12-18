@@ -1,4 +1,5 @@
 import { google } from "googleapis";
+import { encodeMimeHeader } from "./mime-header";
 import { avatarService } from "../avatar-service";
 
 // Gmail API service class for Next.js
@@ -1021,7 +1022,7 @@ export class GmailApiService {
     const lines = [
       `To: ${to}`,
       `From: ${from}`,
-      `Subject: ${subject}`,
+      `Subject: ${encodeMimeHeader(subject)}`,
       "Content-Type: text/html; charset=utf-8",
       "MIME-Version: 1.0",
     ];
@@ -1094,7 +1095,7 @@ export class GmailApiService {
     const lines = [
       `To: ${to}`,
       `From: ${from}`,
-      `Subject: ${subject}`,
+      `Subject: ${encodeMimeHeader(subject)}`,
       "MIME-Version: 1.0",
       `Content-Type: multipart/mixed; boundary="${boundary}"`,
     ];

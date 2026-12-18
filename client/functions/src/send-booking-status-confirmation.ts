@@ -1,4 +1,5 @@
 import { onCall, HttpsError } from "firebase-functions/v2/https";
+import { hasInstallmentDatesOverride } from "./installment-override";
 import { FieldValue, getFirestore, Timestamp } from "firebase-admin/firestore";
 import { logger } from "firebase-functions";
 import * as QRCode from "qrcode";
@@ -141,9 +142,14 @@ function memberSaleSavings(booking: any): number {
   );
 }
 
-/** Two calendar months before the tour date, formatted like the rest of the email. */
-export function computeFinalPaymentDeadline(rawTourDate: any): string {
-  if (!rawTourDate) return "";
+/**
+ * Two calendar months before the tour date, formatted like the rest of the
+ * email. Empty (the templates then hide the deadline box) when there is no
+ * tour date or the booking's dates come from an Installment Dates Override,
+ * e.g. a fixed-deposit sale whose balance is due on one date for every tour.
+ */
+export function computeFinalPaymentDeadline(rawTourDate: any, installmentDatesOverride?: unknown): string {
+  if (!rawTourDate || hasInstallmentDatesOverride(installmentDatesOverride)) return "";
   let d: Date | null = null;
   if (typeof rawTourDate === "object" && (rawTourDate as any)._seconds)
     d = new Date((rawTourDate as any)._seconds * 1000);
@@ -318,7 +324,7 @@ export async function sendForBooking(opts: {
     bookingStatusUrl,
     currentYear: new Date().getFullYear(),
     tourPackageCoverImage,
-    finalPaymentDeadline: computeFinalPaymentDeadline(bookingData.tourDate),
+    finalPaymentDeadline: computeFinalPaymentDeadline(bookingData.tourDate, bookingData.installmentDatesOverride),
 
     // Travel-party context. All false/empty for individual bookings, so the
     // template renders exactly as it did before.

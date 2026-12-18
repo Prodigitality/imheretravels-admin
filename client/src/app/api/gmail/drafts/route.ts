@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { encodeMimeHeader } from "@/lib/gmail/mime-header";
 import { google } from "googleapis";
 import { requireStaff } from "@/lib/require-staff";
 
@@ -61,7 +62,7 @@ export async function POST(request: NextRequest) {
     // Create email message
     const message = [
       ...recipients,
-      `Subject: ${subject || "(no subject)"}`,
+      `Subject: ${encodeMimeHeader(subject || "(no subject)")}`,
       ...additionalHeaders,
       "Content-Type: text/html; charset=utf-8",
       "",

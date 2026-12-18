@@ -5,6 +5,7 @@ import { logger } from "firebase-functions";
 import EmailTemplateService from "./email-template-service";
 import GmailApiService from "./gmail-api-service";
 import { buildBookingStatusUrl } from "./booking-status-url";
+import { hasInstallmentDatesOverride } from "./installment-override";
 import * as dotenv from "dotenv";
 
 // Load environment variables from .env
@@ -387,7 +388,8 @@ export const onGenerateEmailDraftChanged = onDocumentUpdated(
           }
           return null;
         })();
-        const finalPaymentDeadline = tourDateObj
+        // No 2-month deadline for dates set by an override (e.g. a fixed-deposit sale).
+        const finalPaymentDeadline = tourDateObj && !hasInstallmentDatesOverride(bookingData.installmentDatesOverride)
           ? formatDateLikeSheets(
               new Date(
                 tourDateObj.getFullYear(),

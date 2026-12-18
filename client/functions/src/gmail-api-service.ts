@@ -1,4 +1,5 @@
 import { google } from "googleapis";
+import { encodeMimeHeader } from "./mime-header";
 import { logger } from "firebase-functions";
 
 // Gmail API service class
@@ -568,7 +569,7 @@ export class GmailApiService {
       const lines = [
         `To: ${to}`,
         `From: ${from}`,
-        `Subject: ${subject}`,
+        `Subject: ${encodeMimeHeader(subject)}`,
         "Content-Type: text/html; charset=utf-8",
         "MIME-Version: 1.0",
       ];
@@ -603,7 +604,7 @@ export class GmailApiService {
     const lines = [
       `To: ${to}`,
       `From: ${from}`,
-      `Subject: ${subject}`,
+      `Subject: ${encodeMimeHeader(subject)}`,
       "Content-Type: multipart/mixed; boundary=" + boundary,
       "MIME-Version: 1.0",
     ];
@@ -1493,7 +1494,7 @@ export class GmailApiService {
     const lines = [
       `To: ${to}`,
       `From: ${from}`,
-      `Subject: ${subject}`,
+      `Subject: ${encodeMimeHeader(subject)}`,
       "Content-Type: text/html; charset=utf-8",
       "MIME-Version: 1.0",
     ];

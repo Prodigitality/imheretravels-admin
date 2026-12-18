@@ -58,7 +58,7 @@ export async function sendPlanReminderEmail(
     isLastMinute,
     planCount: plansOffered(term),
     saleName: booking.saleName || "",
-    finalPaymentDeadline: computeFinalPaymentDeadline(booking.tourDate),
+    finalPaymentDeadline: computeFinalPaymentDeadline(booking.tourDate, booking.installmentDatesOverride),
     bookingStatusUrl: buildBookingStatusUrl(booking.access_token),
     tourPackageCoverImage: booking.tourPackageCoverImage || "",
     currentYear: new Date().getFullYear(),
