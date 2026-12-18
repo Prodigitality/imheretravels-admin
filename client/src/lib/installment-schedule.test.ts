@@ -366,3 +366,43 @@ describe("UTC and local call paths agree", () => {
     }
   });
 });
+
+describe("Installment Dates Override in the server calculations", () => {
+  // Christmas Sale 2026: reserved 19 Dec 2026, tour 20 Mar 2027. The rule gives
+  // no instalment (balance due 2 months before the tour), so it would be last
+  // minute; the sale's override puts the whole balance on Fri 22 Jan 2027.
+  const res = utc(2026, 12, 19);
+  const tour = utc(2027, 3, 20);
+
+  it("replaces the rule when set, like the grid columns", () => {
+    expect(getEligibleInstallmentDates(res, tour)).toEqual([]);
+    expect(iso(getEligibleInstallmentDates(res, tour, "2027-01-22"))).toEqual(["2027-01-22"]);
+    expect(getEligible2ndOfMonths(res, tour, "2027-01-22")).toBe(1);
+    expect(getPaymentCondition(tour, getEligible2ndOfMonths(res, tour, "2027-01-22"), getDaysBetweenDates(res, tour))).toBe(
+      "Standard Booking, P1",
+    );
+  });
+
+  it("ignores a blank or malformed override", () => {
+    expect(getEligibleInstallmentDates(res, tour, "")).toEqual([]);
+    expect(getEligibleInstallmentDates(res, tour, "22/01/2027")).toEqual([]);
+  });
+
+  it("gives the P1 plan that date and the whole balance", async () => {
+    const { calculatePaymentPlanUpdate } = await import("./booking-calculations");
+    const plan = calculatePaymentPlanUpdate({
+      paymentPlan: "P1",
+      reservationDate: res,
+      tourDate: tour,
+      paymentCondition: "Standard Booking, P1",
+      originalTourCost: 1299,
+      discountedTourCost: 649.5,
+      reservationFee: 500,
+      isMainBooker: true,
+      installmentDatesOverride: "2027-01-22",
+    });
+    expect(plan.p1DueDate).toBe("Jan 22, 2027");
+    expect(plan.p1Amount).toBe(149.5);
+    expect(plan.p2DueDate).toBe("");
+  });
+});

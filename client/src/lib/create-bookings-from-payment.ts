@@ -76,7 +76,10 @@ type PaymentSaleSnapshot = {
   saleId: string;
   saleName: string;
   holdId: string;
-  slots: { index: number; salePrice: number; originalPrice: number }[];
+  /** deposit: what this traveller paid today under fixed-deposit terms. */
+  slots: { index: number; salePrice: number; originalPrice: number; deposit?: number }[];
+  /** Fixed-deposit sale terms (lib/sale/payment.ts); absent = tour reservation fee. */
+  paymentTerms?: { depositGBP: number; balanceDueDate: string } | null;
   conflict?: boolean;
 };
 
@@ -303,9 +306,18 @@ export async function createBookingsForReservationPayment(opts: {
   }
   // Traveller i (0 = main booker) pays the i-th held slot's price.
   const saleSlots = [...(sale?.slots ?? [])].sort((a, b) => a.index - b.index);
+  const saleTerms = sale?.paymentTerms ?? null;
+  /** Fixed-deposit sale: the balance date for a traveller who still owes after the deposit. */
+  const saleBalanceDateFor = (travellerIndex: number): string | undefined => {
+    const slot = saleSlots[travellerIndex];
+    return saleTerms && slot && typeof slot.deposit === "number" && slot.salePrice - slot.deposit > 0
+      ? saleTerms.balanceDueDate
+      : undefined;
+  };
   const saleFieldsFor = (travellerIndex: number) => {
     const slot = saleSlots[travellerIndex];
     if (!sale || !slot) return {};
+    const balanceDate = saleBalanceDateFor(travellerIndex);
     return {
       saleEventId: sale.saleId,
       saleName: sale.saleName,
@@ -313,7 +325,17 @@ export async function createBookingsForReservationPayment(opts: {
       saleSlotIndex: slot.index,
       saleDiscountGBP: Math.max(0, (slot.originalPrice || 0) - slot.salePrice),
       tags: ["auto", "sale"],
+      ...(saleTerms ? { salePaymentTerms: saleTerms } : {}),
+      // Fixed-deposit sale: the balance is one instalment on the sale's date,
+      // whatever the normal schedule would allow (P1 on that date; reminders
+      // and late fees then follow it like any P1).
+      ...(balanceDate ? { installmentDatesOverride: balanceDate } : {}),
     };
+  };
+  /** This traveller's reservation fee: their own fixed deposit, else an equal share. */
+  const saleDepositFor = (travellerIndex: number): number | null => {
+    const deposit = saleTerms ? saleSlots[travellerIndex]?.deposit : undefined;
+    return typeof deposit === "number" ? deposit : null;
   };
 
   // Creation lock: prevents webhook + client double-creation races. A lock the
@@ -449,11 +471,12 @@ export async function createBookingsForReservationPayment(opts: {
     tourDate: normalizedTourDate || paymentData.tour?.date || "",
     returnDate: paymentData.tour?.returnDate || calculatedReturnDate || "",
     tourDuration,
-    reservationFee: feePerPerson,
-    paidAmount: feePerPerson,
+    reservationFee: saleDepositFor(0) ?? feePerPerson,
+    paidAmount: saleDepositFor(0) ?? feePerPerson,
     originalTourCost,
     discountedTourCost: saleSlots[0]?.salePrice ?? discountedTourCost,
     discountAppliesToGuest: saleSlots.length > 0,
+    installmentDatesOverride: saleBalanceDateFor(0),
     paymentMethod: "Stripe",
     groupId,
     isMainBooking: true,
@@ -543,11 +566,12 @@ export async function createBookingsForReservationPayment(opts: {
       tourDate: normalizedTourDate || paymentData.tour?.date || "",
       returnDate: paymentData.tour?.returnDate || calculatedReturnDate || "",
       tourDuration,
-      reservationFee: feePerPerson,
-      paidAmount: feePerPerson,
+      reservationFee: saleDepositFor(i + 1) ?? feePerPerson,
+      paidAmount: saleDepositFor(i + 1) ?? feePerPerson,
       originalTourCost,
       discountedTourCost: saleSlots[i + 1]?.salePrice ?? discountedTourCost,
       discountAppliesToGuest: saleSlots.length > 0,
+      installmentDatesOverride: saleBalanceDateFor(i + 1),
       paymentMethod: "Stripe",
       groupId,
       isMainBooking: false,

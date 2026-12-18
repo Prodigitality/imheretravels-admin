@@ -119,6 +119,16 @@ export const SaleInput = z.object({
       z.object({ type: z.literal("percent"), percent: z.number().int().min(1).max(MAX_DISCOUNT_PERCENT) }),
     ])
     .default({ type: "tiered" }),
+  /** private: link-only, never advertised on www or offered on the reservation form. */
+  visibility: z.enum(["public", "private"]).default("public"),
+  /** Fixed deposit per traveller + one balance date; null = tour reservation fee and normal plans. */
+  paymentTerms: z
+    .object({
+      depositGBP: z.number().positive().max(100_000),
+      balanceDueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    })
+    .nullable()
+    .default(null),
   tours: z.array(SaleTourInput).max(60),
 }).superRefine((s, ctx) => {
   s.tours.forEach((t, i) => {
@@ -225,6 +235,8 @@ export interface SaleOffer {
 export async function findSaleOffer(tourPackageId: string, dateKey?: string): Promise<SaleOffer | null> {
   const live = await adminDb().collection(SALE_COL.events).where("status", "==", "live").get();
   for (const d of live.docs) {
+    // A link-only sale is never offered to regular-price customers.
+    if (d.get("visibility") === "private") continue;
     const listed = ((d.data().tours ?? []) as { tourPackageId: string; excludedDates?: string[] }[]).find(
       (t) => t.tourPackageId === tourPackageId,
     );
@@ -323,6 +335,8 @@ export async function saveSale(saleId: string | null, input: SaleInputT, uid: st
     redirectSlugs: input.redirectSlugs,
     fallbackUrl: input.fallbackUrl,
     discountModel: input.discountModel,
+    visibility: input.visibility,
+    paymentTerms: input.paymentTerms,
     hero,
     tours,
     updatedAt: FieldValue.serverTimestamp(),

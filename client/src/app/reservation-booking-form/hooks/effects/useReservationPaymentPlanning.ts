@@ -53,6 +53,12 @@ type UseReservationPaymentPlanningOptions = {
   setPaymentPlans: React.Dispatch<React.SetStateAction<PersonPaymentPlan[]>>;
   /** Per-traveller sale prices while a Black Friday hold is active (traveller 0 = main booker). */
   saleTravellerPrices?: number[] | null;
+  /**
+   * Fixed-deposit sale (yyyy-mm-dd): the balance is one instalment (P1) on
+   * this date, whatever the normal schedule allows. The bookings carry the
+   * same date as their Installment Dates Override.
+   */
+  saleBalanceDueDate?: string | null;
 };
 
 export const useReservationPaymentPlanning = ({
@@ -68,10 +74,15 @@ export const useReservationPaymentPlanning = ({
   activePaymentTab,
   setPaymentPlans,
   saleTravellerPrices = null,
+  saleBalanceDueDate = null,
 }: UseReservationPaymentPlanningOptions) => {
+  const fixedBalanceDate = tourDate && saleBalanceDueDate ? saleBalanceDueDate : null;
   const availablePaymentTerm = useMemo(
-    () => getAvailablePaymentTermForDate(tourDate),
-    [tourDate],
+    () =>
+      fixedBalanceDate
+        ? { term: "P1", isLastMinute: false, isInvalid: false }
+        : getAvailablePaymentTermForDate(tourDate),
+    [tourDate, fixedBalanceDate],
   );
 
   // Black Friday holds price each traveller from their own slot; otherwise the
@@ -119,6 +130,27 @@ export const useReservationPaymentPlanning = ({
       ];
     }
 
+    if (fixedBalanceDate) {
+      // One plan only: the whole balance on the sale's date.
+      return paymentTerms
+        .filter((term) => term.monthsRequired === 1)
+        .slice(0, 1)
+        .map((term) => ({
+          id: term.id,
+          type: term.paymentPlanType,
+          label: fixTermName(term.name),
+          description: "Pay the balance in one payment on the sale's due date",
+          monthsRequired: 1,
+          color: term.color,
+          schedule: [
+            {
+              date: fixedBalanceDate,
+              amount: Math.round((totalPartyPrice - depositAmount) * 100) / 100,
+            },
+          ],
+        }));
+    }
+
     const termMap: { [key: string]: number } = { P1: 1, P2: 2, P3: 3, P4: 4 };
     const maxMonths = termMap[availablePaymentTerm.term] || 0;
 
@@ -148,6 +180,7 @@ export const useReservationPaymentPlanning = ({
     totalPartyPrice,
     tourDate,
     depositAmount,
+    fixedBalanceDate,
   ]);
 
   const selectedPaymentPlanLabel = useMemo(() => {
@@ -175,6 +208,7 @@ export const useReservationPaymentPlanning = ({
 
   const handleSelectPaymentPlanForActiveTraveler = useCallback(
     (planId: string) => {
+      // Display only: each booking's own reservation fee is set on the server.
       const reservationFeePerPerson = depositAmount / numberOfPeople;
       setPaymentPlans((prev) =>
         upsertPaymentPlanAtIndex(prev, activePaymentTab, {

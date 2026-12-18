@@ -2,7 +2,7 @@
 
 import { AlertTriangle, Copy, ExternalLink, Settings, X } from "lucide-react";
 import { cn } from "@/lib/utils";
-import type { SaleCheckoutMode } from "@/types/sale-events";
+import type { SaleCheckoutMode, SaleVisibility } from "@/types/sale-events";
 import { WWW_DOMAIN, WWW_ORIGIN, publicSaleUrl, salePreviewUrl } from "../sale-utils";
 import { CharCount, FieldInput, FieldLabel, FieldTextarea, HelpText, PanelSectionHead } from "./fields";
 import SaleDrawer from "./SaleDrawer";
@@ -14,6 +14,11 @@ import { SEO_DESCRIPTION_MAX, SEO_TITLE_MAX, draftModel, type SaleDraft } from "
 const DISCOUNT_OPTIONS: [SaleDraft["discountType"], string, string][] = [
   ["tiered", "Price tiers (£ off)", "Each tour has tiers of slots with their own £ discount. Slot 1 is the cheapest, then the price steps up."],
   ["percent", "Percentage off every slot", "Every slot of every tour is the same % off the travel date's price, e.g. 20% off all 10 slots."],
+];
+
+const VISIBILITY_OPTIONS: [SaleVisibility, string, string][] = [
+  ["public", "Public", "Shown on the website: promo strip, menu, tour pages and the booking form's sale offer."],
+  ["private", "Link only", "Not shown anywhere on the website. Only people you give the sale link to (e.g. on Instagram) can see it and book."],
 ];
 
 const CHECKOUT_OPTIONS: [SaleCheckoutMode, string, string][] = [
@@ -209,8 +214,8 @@ export default function SaleSettingsPanel({
                   </span>
                 </div>
                 <HelpText id="set-percent-help">
-                  A whole number from 1 to {MAX_DISCOUNT_PERCENT}. It comes off each travel date&apos;s own price, rounded to the nearest pound (20% of £1,449 = £290 off, so
-                  £1,159). Set how many slots each tour has in its deal.
+                  A whole number from 1 to {MAX_DISCOUNT_PERCENT}. It comes off each travel date&apos;s own price, to the penny (50% of £1,299 = £649.50). Set how
+                  many slots each tour has in its deal.
                 </HelpText>
               </div>
             )}
@@ -244,6 +249,80 @@ export default function SaleSettingsPanel({
                 aria-describedby="set-hold-help"
               />
               <HelpText id="set-hold-help">How long a customer keeps their slots while they fill in the reservation form (1–60).</HelpText>
+            </div>
+            <fieldset className="flex flex-col gap-2">
+              <legend className="mb-1.5 font-sans text-sm font-bold text-midnight">Who can see it</legend>
+              {VISIBILITY_OPTIONS.map(([value, title, desc]) => (
+                <label
+                  key={value}
+                  className={cn(
+                    "flex cursor-pointer items-start gap-3 rounded-lg border-2 p-3 transition-colors focus-within:ring-2 focus-within:ring-crimson-red/30",
+                    draft.visibility === value ? "border-crimson-red bg-crimson-red/5" : "border-dark-gray/40 hover:border-midnight",
+                  )}
+                >
+                  <input
+                    type="radio"
+                    name="sale-visibility"
+                    value={value}
+                    checked={draft.visibility === value}
+                    onChange={() => onChange({ visibility: value })}
+                    className="mt-1 size-4 accent-crimson-red"
+                  />
+                  <span className="flex flex-col gap-0.5">
+                    <span className="font-sans text-sm font-bold text-midnight">{title}</span>
+                    <span className="font-body text-xs text-dark-gray">{desc}</span>
+                  </span>
+                </label>
+              ))}
+            </fieldset>
+            <div className="flex flex-col gap-3">
+              <label className="flex cursor-pointer items-start gap-3">
+                <input
+                  type="checkbox"
+                  checked={draft.fixedDeposit}
+                  onChange={(e) => onChange({ fixedDeposit: e.target.checked })}
+                  className="mt-1 size-4 accent-crimson-red"
+                  aria-describedby="set-deposit-help"
+                />
+                <span className="flex flex-col gap-0.5">
+                  <span className="font-sans text-sm font-bold text-midnight">Fixed deposit, balance on one date</span>
+                  <span id="set-deposit-help" className="font-body text-xs text-dark-gray">
+                    Each traveller pays this deposit instead of the tour&apos;s reservation fee (or the whole sale price if that is lower), and the rest in one payment
+                    (P1) on the date below, with the usual reminders and late fees. Off: the normal reservation fee and payment plans.
+                  </span>
+                </span>
+              </label>
+              {draft.fixedDeposit && (
+                <div className="flex flex-wrap gap-4 pl-7">
+                  <div className="flex flex-col gap-1.5">
+                    <FieldLabel htmlFor="set-deposit" required>
+                      Deposit per traveller (£)
+                    </FieldLabel>
+                    <FieldInput
+                      id="set-deposit"
+                      type="number"
+                      inputMode="decimal"
+                      min={1}
+                      step="0.01"
+                      value={draft.depositGBP}
+                      onChange={(e) => onChange({ depositGBP: e.target.value })}
+                      className="w-36"
+                    />
+                  </div>
+                  <div className="flex flex-col gap-1.5">
+                    <FieldLabel htmlFor="set-balance-date" required>
+                      Balance due
+                    </FieldLabel>
+                    <FieldInput
+                      id="set-balance-date"
+                      type="date"
+                      value={draft.balanceDueDate}
+                      onChange={(e) => onChange({ balanceDueDate: e.target.value })}
+                      className="w-44"
+                    />
+                  </div>
+                </div>
+              )}
             </div>
             <fieldset className="flex flex-col gap-2">
               <legend className="mb-1.5 font-sans text-sm font-bold text-midnight">Checkout</legend>

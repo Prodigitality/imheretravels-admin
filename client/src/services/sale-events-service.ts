@@ -5,8 +5,10 @@ import type {
   SaleEvent,
   SaleHero,
   SaleInventory,
+  SalePaymentTerms,
   SaleSeo,
   SaleStatus,
+  SaleVisibility,
 } from "@/types/sale-events";
 
 // Client wrappers for /api/sale-events (admin, staff-only). The request shapes
@@ -50,6 +52,10 @@ export interface SaleInput {
   redirectSlugs: string[];
   fallbackUrl: string;
   discountModel: SaleDiscountModel;
+  /** private = link-only; omitted = public. */
+  visibility?: SaleVisibility;
+  /** Fixed deposit per traveller + balance date; null = the tour's reservation fee. */
+  paymentTerms?: SalePaymentTerms | null;
   tours: SaleTourInput[];
 }
 

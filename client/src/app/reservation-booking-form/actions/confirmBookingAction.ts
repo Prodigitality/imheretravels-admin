@@ -16,6 +16,8 @@ import {
 type ConfirmBookingActionInput = {
   paymentConfirmed: boolean;
   isLastMinute: boolean;
+  /** Fixed-deposit sale: every traveller gets the main booker's (only) plan. */
+  planEveryTraveller?: boolean;
   allPlansSelected: boolean;
   numberOfPeople: number;
   paymentPlans: PersonPaymentPlan[];
@@ -35,6 +37,7 @@ type ConfirmBookingActionInput = {
 export const runConfirmBookingAction = async ({
   paymentConfirmed,
   isLastMinute,
+  planEveryTraveller = false,
   allPlansSelected,
   numberOfPeople,
   paymentPlans,
@@ -97,10 +100,12 @@ export const runConfirmBookingAction = async ({
     }
 
     // Guests choose their own plan from their booking status link. A last-minute
-    // booking has no plan to choose: everyone is on full payment.
-    const bookingsToPlan = isLastMinute
-      ? bookingDocumentIds
-      : bookingDocumentIds.slice(0, 1);
+    // booking has no plan to choose: everyone is on full payment. Neither does a
+    // fixed-deposit sale: everyone pays the balance on the sale's date (P1).
+    const bookingsToPlan =
+      isLastMinute || planEveryTraveller
+        ? bookingDocumentIds
+        : bookingDocumentIds.slice(0, 1);
 
     let firstSuccessfulResult: any = null;
     for (let i = 0; i < bookingsToPlan.length; i++) {

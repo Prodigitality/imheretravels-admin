@@ -48,10 +48,32 @@ export interface SaleTour {
  */
 export type SaleDiscountModel = { type: "tiered" } | { type: "percent"; percent: number };
 
+/**
+ * public: advertised on www (promo strip, nav, tour pages, the reservation
+ * form's sale offer). private: link-only, the sale page works only for people
+ * given its link (e.g. an Instagram-only sale).
+ */
+export type SaleVisibility = "public" | "private";
+
+/**
+ * Fixed deposit sale (Christmas Sale 2026): each traveller pays
+ * min(depositGBP, their sale price) today and the rest on balanceDueDate
+ * (one instalment, P1). Without it the tour's own reservation fee applies.
+ */
+export interface SalePaymentTerms {
+  depositGBP: number;
+  /** yyyy-mm-dd, a civil date. */
+  balanceDueDate: string;
+}
+
 export interface SaleEvent {
   id: string;
   /** Missing on sales saved before this setting existed: tiered. */
   discountModel: SaleDiscountModel;
+  /** Missing on sales saved before this setting existed: public. */
+  visibility: SaleVisibility;
+  /** null: the tour's reservation fee, balance on the normal instalment plans. */
+  paymentTerms: SalePaymentTerms | null;
   slug: string;
   name: string;
   status: SaleStatus;
@@ -124,6 +146,8 @@ export interface SaleHoldView {
   slots: { index: number; salePrice: number; originalPrice: number; discountGBP?: number; discountPct?: number | null; paymentLinkUrl?: string | null }[];
   /** Travel dates this hold can't be used on; fixed at claim, like its prices. */
   excludedDates: string[];
+  /** The sale's fixed-deposit terms when the hold was claimed; null = tour reservation fee. */
+  paymentTerms: SalePaymentTerms | null;
   status: HoldStatus;
   paying: boolean;
   /** What the countdown shows; the server keeps the hold a little longer. */

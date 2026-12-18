@@ -17,7 +17,7 @@
 import { tourPriceInfo, travelDateKey } from "@/lib/sale/pricing";
 import { MAX_DISCOUNT_PERCENT, slotDiscountGBP, slotSalePrice, type SlotDiscount } from "@/lib/sale/slots";
 import type { SaleInput, SaleWithInventory } from "@/services/sale-events-service";
-import type { SaleCheckoutMode, SaleDiscountModel, SaleSlot, SaleStatus } from "@/types/sale-events";
+import type { SaleCheckoutMode, SaleDiscountModel, SaleSlot, SaleStatus, SaleVisibility } from "@/types/sale-events";
 import type { TourPackage } from "@/types/tours";
 import {
   MAX_SLOTS,
@@ -123,6 +123,14 @@ export interface SaleDraft {
   discountType: SaleDiscountModel["type"];
   /** Percent off every slot, as typed (used when discountType is "percent"). */
   discountPercent: string;
+  /** Settings → Booking: private = link-only (never advertised on the website). */
+  visibility: SaleVisibility;
+  /** Settings → Booking: fixed deposit per traveller and one balance date. */
+  fixedDeposit: boolean;
+  /** £ per traveller, as typed. */
+  depositGBP: string;
+  /** yyyy-mm-dd, or "". */
+  balanceDueDate: string;
   tours: DraftTour[];
 }
 
@@ -305,6 +313,10 @@ export function draftFromSale(sale: SaleWithInventory): SaleDraft {
     fallbackUrl: sale.fallbackUrl ?? "",
     discountType: sale.discountModel?.type ?? "tiered",
     discountPercent: String(sale.discountModel?.type === "percent" ? sale.discountModel.percent : DEFAULT_PERCENT),
+    visibility: sale.visibility ?? "public",
+    fixedDeposit: !!sale.paymentTerms,
+    depositGBP: sale.paymentTerms ? String(sale.paymentTerms.depositGBP) : "",
+    balanceDueDate: sale.paymentTerms?.balanceDueDate ?? "",
     tours: sale.tours.map((t) => {
       // A percent slot's discountGBP is its £ at the "from" price: a fair start if the sale goes back to tiers.
       const ladder = [...(sale.inventory[t.tourPackageId]?.slots ?? [])].sort((a, b) => a.index - b.index).map((s) => s.discountGBP);
@@ -343,6 +355,10 @@ export function newSaleDraft(isFirstSale: boolean): SaleDraft {
     fallbackUrl: "",
     discountType: "tiered",
     discountPercent: String(DEFAULT_PERCENT),
+    visibility: "public",
+    fixedDeposit: false,
+    depositGBP: "",
+    balanceDueDate: "",
     tours: [],
   };
 }
@@ -647,6 +663,14 @@ export function toSaleInput(
   if (d.seoDescription.length > SEO_DESCRIPTION_MAX) err("seo", `SEO description is over ${SEO_DESCRIPTION_MAX} characters`);
   if (d.status === "live" && d.tours.length === 0) err("tours", "Add at least one tour before setting the sale live");
   if (opts.unmatched) err("tours", `Pick or skip the ${opts.unmatched} unmatched CSV tour(s)`);
+  const deposit = numOrNaN(d.depositGBP);
+  if (d.fixedDeposit) {
+    if (!Number.isFinite(deposit) || deposit <= 0) err("settings", "Enter the deposit each traveller pays (more than £0)");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(d.balanceDueDate)) err("settings", "Pick the date the balance is due");
+    else if (startAt && Date.parse(`${d.balanceDueDate}T23:59:59Z`) < Date.parse(startAt)) {
+      err("settings", "The balance due date must be after the sale starts");
+    }
+  }
   const model = draftModel(d);
   const percentSale = model.type === "percent";
   if (percentSale && !Number.isFinite(model.percent)) err("settings", `Discount must be a whole percent from 1 to ${MAX_DISCOUNT_PERCENT}`);
@@ -693,6 +717,8 @@ export function toSaleInput(
       redirectSlugs,
       fallbackUrl,
       discountModel: model.type === "percent" ? { type: "percent", percent: model.percent } : { type: "tiered" },
+      visibility: d.visibility,
+      paymentTerms: d.fixedDeposit ? { depositGBP: deposit, balanceDueDate: d.balanceDueDate } : null,
       tours,
     },
   };

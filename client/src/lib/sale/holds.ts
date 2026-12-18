@@ -4,7 +4,7 @@ import Stripe from "stripe";
 import { FieldValue, type DocumentReference, type DocumentSnapshot, type Timestamp, type Transaction } from "firebase-admin/firestore";
 import { adminDb } from "@/lib/firebase-admin-db";
 import type { Utm } from "@/lib/utm";
-import type { HoldStatus, SaleHoldView, SlotStatus } from "@/types/sale-events";
+import type { HoldStatus, SaleHoldView, SalePaymentTerms, SlotStatus } from "@/types/sale-events";
 import {
   HOLD_GRACE_MS,
   LEAVE_GRACE_MS,
@@ -17,6 +17,7 @@ import {
   publicState,
   slotDiscountGBP,
   slotSalePrice,
+  parsePaymentTerms,
 } from "./slots";
 import { tourPriceInfo } from "./pricing";
 import {
@@ -70,6 +71,8 @@ interface StoredHold {
   slots: { index: number; salePrice: number; originalPrice: number; discountGBP?: number; discountPct?: number | null }[];
   /** Travel dates left out of the sale when this hold was claimed. */
   excludedDates?: string[];
+  /** The sale's fixed-deposit terms at claim time (init-payment and booking creation follow these). */
+  paymentTerms?: SalePaymentTerms | null;
   email: string;
   tokenHash: string;
   status: HoldStatus;
@@ -136,6 +139,7 @@ function holdView(id: string, h: StoredHold, nowMs: number, paymentLinks?: Map<n
     partySize: h.partySize,
     slots: h.slots.map((s) => ({ ...s, paymentLinkUrl: paymentLinks?.get(s.index) ?? null })),
     excludedDates: h.excludedDates ?? [],
+    paymentTerms: h.paymentTerms ?? null,
     status,
     paying: !!h.payingAt,
     displayExpiresAt: toIso(h.displayExpiresAt)!,
@@ -292,6 +296,7 @@ export async function claimSlots(input: ClaimInput): Promise<SaleHoldView & { to
         originalPrice: basePrice,
       })),
       excludedDates,
+      paymentTerms: parsePaymentTerms(sale.paymentTerms),
       email,
       tokenHash,
       status: "active",

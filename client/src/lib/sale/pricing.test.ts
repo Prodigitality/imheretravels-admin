@@ -65,11 +65,13 @@ describe("date-based sale pricing", () => {
 });
 
 describe("percent slots", () => {
-  it("take the % off each date's own price, in whole pounds", () => {
+  it("take the % off each date's own price, to the penny", () => {
     const slot = { discountGBP: 290, discountPct: 20 };
-    expect(slotPrice(1449, slot)).toEqual({ discountGBP: 290, salePrice: 1159 });
+    expect(slotPrice(1449, slot)).toEqual({ discountGBP: 289.8, salePrice: 1159.2 });
+    // Christmas Sale 2026: half of £1,299 is £649.50, not a rounded £649/£650.
+    expect(slotPrice(1299, { discountGBP: 0, discountPct: 50 })).toEqual({ discountGBP: 649.5, salePrice: 649.5 });
     // A pricier date gets a bigger £ discount; the stored £ is ignored.
-    expect(slotPrice(1999, slot)).toEqual({ discountGBP: 400, salePrice: 1599 });
+    expect(slotPrice(1999, slot)).toEqual({ discountGBP: 399.8, salePrice: 1599.2 });
   });
 
   it("fall back to the fixed £ when no % is set", () => {

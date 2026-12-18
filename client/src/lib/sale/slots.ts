@@ -1,7 +1,7 @@
 // Pure slot-ladder rules shared by the claim transaction, the admin tracking
 // table and the tests. No Firestore here.
 
-import type { PublicSlotState, SlotStatus } from "@/types/sale-events";
+import type { PublicSlotState, SalePaymentTerms, SaleVisibility, SlotStatus } from "@/types/sale-events";
 
 /** The server keeps a hold this much longer than the countdown it shows. */
 export const HOLD_GRACE_MS = 2 * 60_000;
@@ -85,13 +85,15 @@ export interface SlotDiscount {
 }
 
 /**
- * £ off `price` for one slot: its percentage of that price (whole pounds) when
+ * £ off `price` for one slot: its percentage of that price (to the penny) when
  * it has one, else its fixed £ discount. Price = the travel date's price, or
- * the tour's "from" price before a date is picked.
+ * the tour's "from" price before a date is picked. 50% of £1,299 = £649.50.
+ * (Until Dec 2026 this rounded to whole pounds; sold slots keep the price they
+ * were sold at, so only unsold slots move.) Mirrored in www lib/sale/ladder.ts.
  */
 export function slotDiscountGBP(price: number, slot: SlotDiscount): number {
   const pct = slot.discountPct;
-  return typeof pct === "number" && pct > 0 ? Math.round((price * pct) / 100) : slot.discountGBP;
+  return typeof pct === "number" && pct > 0 ? Math.round(price * pct) / 100 : slot.discountGBP;
 }
 
 /** Sale price of one slot on `price`. */
@@ -116,4 +118,27 @@ export function isSaleOpen(sale: SaleWindow, nowMs: number): boolean {
   if (sale.startAtMs !== null && nowMs < sale.startAtMs) return false;
   if (sale.endAtMs !== null && nowMs >= sale.endAtMs) return false;
   return true;
+}
+
+/** Anything but "private" (including a sale saved before the setting) is public. */
+export function parseVisibility(raw: unknown): SaleVisibility {
+  return raw === "private" ? "private" : "public";
+}
+
+/** Stored fixed-deposit terms, or null when absent or malformed. */
+export function parsePaymentTerms(raw: unknown): SalePaymentTerms | null {
+  const r = raw as { depositGBP?: unknown; balanceDueDate?: unknown } | null | undefined;
+  const deposit = Number(r?.depositGBP);
+  const due = r?.balanceDueDate;
+  if (!Number.isFinite(deposit) || deposit <= 0) return null;
+  if (typeof due !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(due)) return null;
+  return { depositGBP: deposit, balanceDueDate: due };
+}
+
+/**
+ * What one traveller pays today under fixed-deposit terms: the deposit, or
+ * their whole sale price when that is lower (paid in full, nothing left owing).
+ */
+export function saleDepositFor(salePrice: number, terms: SalePaymentTerms): number {
+  return Math.round(Math.min(terms.depositGBP, Math.max(0, salePrice)) * 100) / 100;
 }

@@ -11,6 +11,7 @@ type PaymentPlanOption = {
 type UseConfirmBookingFlowOptions = {
   paymentConfirmed: boolean;
   isLastMinute: boolean;
+  planEveryTraveller?: boolean;
   allPlansSelected: boolean;
   numberOfPeople: number;
   paymentPlans: PersonPaymentPlan[];
@@ -27,6 +28,7 @@ type UseConfirmBookingFlowOptions = {
 export const useConfirmBookingFlow = ({
   paymentConfirmed,
   isLastMinute,
+  planEveryTraveller = false,
   allPlansSelected,
   numberOfPeople,
   paymentPlans,
@@ -43,6 +45,7 @@ export const useConfirmBookingFlow = ({
     await runConfirmBookingAction({
       paymentConfirmed,
       isLastMinute,
+      planEveryTraveller,
       allPlansSelected,
       numberOfPeople,
       paymentPlans,
@@ -62,6 +65,7 @@ export const useConfirmBookingFlow = ({
   }, [
     paymentConfirmed,
     isLastMinute,
+    planEveryTraveller,
     allPlansSelected,
     numberOfPeople,
     paymentPlans,

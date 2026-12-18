@@ -4,7 +4,7 @@ import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { Timestamp, type DocumentData, type DocumentSnapshot } from "firebase-admin/firestore";
 import { adminDb } from "@/lib/firebase-admin-db";
 import type { SaleEvent, SaleInventory, SaleSlot } from "@/types/sale-events";
-import { parseDiscountModel } from "./slots";
+import { parseDiscountModel, parsePaymentTerms, parseVisibility } from "./slots";
 
 /**
  * Sale collections are written only through firebase-admin (they are denied
@@ -60,6 +60,8 @@ export function serializeSale(snap: DocumentSnapshot<DocumentData>): SaleEvent {
   return {
     id: snap.id,
     discountModel: parseDiscountModel(d.discountModel),
+    visibility: parseVisibility(d.visibility),
+    paymentTerms: parsePaymentTerms(d.paymentTerms),
     slug: d.slug ?? "",
     name: d.name ?? "",
     status: d.status ?? "draft",

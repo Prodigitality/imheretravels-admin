@@ -69,7 +69,8 @@ import { getNationalityOptions } from "./utils/nationalityUtils";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
 import "react-phone-number-input/style.css";
 import { isValidPhoneNumber } from "react-phone-number-input";
-import { slotSalePrice } from "@/lib/sale/slots";
+import { parsePaymentTerms, saleDepositFor, slotSalePrice } from "@/lib/sale/slots";
+import type { SalePaymentTerms } from "@/types/sale-events";
 
 const Page = () => {
   const DEBUG = true;
@@ -216,7 +217,9 @@ const Page = () => {
       : bookingType === "Duo Booking"
         ? 2
         : 1;
-  const depositAmount = baseReservationFee * numberOfPeople;
+  // The tour's reservation fee for the party. A fixed-deposit sale replaces it
+  // below (depositAmount); the server prices every payment itself anyway.
+  const regularDepositAmount = baseReservationFee * numberOfPeople;
   const canPreviewStep3 = canPreviewStep3FromSelection(tourPackage, tourDate);
   const canSelectStep3Plans =
     canSelectStep3PlansFromPaymentState(paymentConfirmed);
@@ -251,7 +254,7 @@ const Page = () => {
       tourPackage,
       tourPackageName: selectedPackage?.name || "",
       tourDate,
-      depositAmount,
+      depositAmount: regularDepositAmount,
       customOriginal: selectedDateDetail?.customOriginal,
       utm: getUtm(),
       safeGetCountryCallingCodeFn: safeGetCountryCallingCode,
@@ -285,7 +288,7 @@ const Page = () => {
     email,
     tourPackage,
     selectedPackageName: selectedPackage?.name || "",
-    depositAmount,
+    depositAmount: regularDepositAmount,
     completedSteps,
     safeGetCountryCallingCodeFn: safeGetCountryCallingCode,
     setEmail,
@@ -323,7 +326,7 @@ const Page = () => {
     email,
     tourPackage,
     selectedPackageName: selectedPackage?.name || "",
-    depositAmount,
+    depositAmount: regularDepositAmount,
     completedSteps,
     setFoundStripePayments,
     setCompletedSteps,
@@ -335,7 +338,7 @@ const Page = () => {
   useReservationPaymentIntentSync({
     bookingType,
     groupSize,
-    depositAmount,
+    depositAmount: regularDepositAmount,
     paymentDocId,
     selectedPackage,
     numberOfPeople,
@@ -435,6 +438,7 @@ const Page = () => {
   // A refresh after payment loses the hold in this tab, so the prices paid come
   // from the payment itself.
   const [paidSalePrices, setPaidSalePrices] = useState<number[] | null>(null);
+  const [paidSaleTerms, setPaidSaleTerms] = useState<SalePaymentTerms | null>(null);
   const hasHeldPrices = !!heldTravellerPrices;
   useEffect(() => {
     if (!paymentConfirmed || !paymentDocId || hasHeldPrices) return;
@@ -447,6 +451,7 @@ const Page = () => {
         setPaidSalePrices(
           [...slots].sort((a, b) => a.index - b.index).map((s) => s.salePrice),
         );
+        setPaidSaleTerms(parsePaymentTerms(reservation?.sale?.paymentTerms));
       })
       .catch(() => {});
     return () => {
@@ -454,6 +459,27 @@ const Page = () => {
     };
   }, [paymentConfirmed, paymentDocId, hasHeldPrices]);
   const saleTravellerPrices = heldTravellerPrices ?? paidSalePrices;
+
+  // Fixed-deposit sale (Christmas Sale 2026): each traveller pays
+  // min(deposit, their sale price) today; the balance is due on one date.
+  const salePaymentTerms = (heldTravellerPrices ? saleHold?.paymentTerms : null) ?? paidSaleTerms;
+  const saleDepositTotal =
+    salePaymentTerms && saleTravellerPrices?.length
+      ? Math.round(
+          saleTravellerPrices.reduce((sum, p) => sum + saleDepositFor(p, salePaymentTerms), 0) * 100,
+        ) / 100
+      : null;
+  const depositAmount = saleDepositTotal ?? regularDepositAmount;
+  // Per-person fee for the "£X x N" lines: the sale deposit when there is one.
+  const reservationFeePerPerson =
+    saleDepositTotal !== null ? Math.round((saleDepositTotal / numberOfPeople) * 100) / 100 : baseReservationFee;
+  // No balance date when the deposit already covers the whole sale price.
+  const saleBalanceDueDate =
+    salePaymentTerms &&
+    saleDepositTotal !== null &&
+    (saleTravellerPrices ?? []).reduce((sum, p) => sum + p, 0) - saleDepositTotal > 0
+      ? salePaymentTerms.balanceDueDate
+      : null;
 
   const {
     availablePaymentTerm,
@@ -477,6 +503,7 @@ const Page = () => {
     activePaymentTab,
     setPaymentPlans,
     saleTravellerPrices,
+    saleBalanceDueDate,
   });
 
   const { progressValue, stepDescription } = useReservationStepPresentation({
@@ -486,7 +513,7 @@ const Page = () => {
     selectedPackage,
     bookingType,
     depositAmount,
-    baseReservationFee,
+    baseReservationFee: reservationFeePerPerson,
     numberOfPeople,
     availablePaymentTerm,
     tourDate,
@@ -765,6 +792,7 @@ const Page = () => {
   const { handleConfirmBooking } = useConfirmBookingFlow({
     paymentConfirmed,
     isLastMinute: availablePaymentTerm.isLastMinute,
+    planEveryTraveller: !!saleBalanceDueDate,
     allPlansSelected,
     numberOfPeople,
     paymentPlans,
@@ -1042,7 +1070,7 @@ const Page = () => {
                             tourPackage={tourPackage}
                             tourPackages={tourPackages}
                             numberOfPeople={numberOfPeople}
-                            baseReservationFee={baseReservationFee}
+                            baseReservationFee={reservationFeePerPerson}
                             depositAmount={depositAmount}
                           />
 

@@ -634,4 +634,65 @@ describe("createBookingsForReservationPayment - sale slot pricing", () => {
     expect(saleMocks.refundSaleConflict).toHaveBeenCalledWith(SALE_PAYMENT_ID, "pi_sale", "hold123");
     expect(addedDocs.filter((d) => d.collectionPath === "bookings")).toHaveLength(0);
   });
+
+  it("fixed-deposit sale: £500 each, balance on the sale's date as one instalment", async () => {
+    // Christmas Sale 2026: PH £1,299 at 50% = £649.50; £500 today, £149.50 on 22 Jan.
+    store.set(`tourPackages/ph`, {
+      tourCode: "PHS",
+      name: "Philippine Sunrise",
+      pricing: { original: 1299, discounted: null },
+      duration: "11 Days",
+      currentVersion: 1,
+    });
+    store.set(`stripePayments/${SALE_PAYMENT_ID}`, {
+      customer: { email: "lead@example.com", firstName: "Lea", lastName: "Lead" },
+      booking: {
+        type: "Duo Booking",
+        groupSize: 2,
+        guestDetails: [{ email: "guest@example.com", firstName: "Gus", lastName: "Guest" }],
+        id: "PENDING",
+        documentId: "",
+      },
+      // A March tour: the normal rule (balance 2 months before) would make this last-minute.
+      tour: { packageId: "ph", packageName: "Philippine Sunrise", date: "2027-03-20" },
+      payment: {
+        amount: 1000,
+        currency: "GBP",
+        status: "reserve_paid",
+        type: "reservationFee",
+        originalPrice: 1299,
+        stripeIntentId: "pi_sale",
+      },
+      sale: {
+        saleId: "xmas",
+        saleName: "Christmas Sale 2026",
+        holdId: "hold123",
+        slotIndexes: [1, 2],
+        slots: [
+          { index: 1, salePrice: 649.5, originalPrice: 1299, deposit: 500 },
+          { index: 2, salePrice: 649.5, originalPrice: 1299, deposit: 500 },
+        ],
+        paymentTerms: { depositGBP: 500, balanceDueDate: "2027-01-22" },
+      },
+    });
+    saleMocks.convertHold.mockResolvedValue({ ok: true, hold: {} });
+
+    await createBookingsForReservationPayment({ paymentDocId: SALE_PAYMENT_ID, creationLock: "webhook" });
+
+    const bookings = addedDocs.filter((d) => d.collectionPath === "bookings").map((d) => d.data);
+    expect(bookings).toHaveLength(2);
+    for (const b of bookings) {
+      expect(b.saleName).toBe("Christmas Sale 2026");
+      expect(b.discountedTourCost).toBe(649.5);
+      expect(b.reservationFee).toBe(500);
+      expect(b.paid).toBe(500);
+      expect(b.remainingBalance).toBe(149.5);
+      expect(b.installmentDatesOverride).toBe("2027-01-22");
+      expect(b.salePaymentTerms).toEqual({ depositGBP: 500, balanceDueDate: "2027-01-22" });
+      expect(b.paymentCondition).toBe("Standard Booking, P1");
+      expect(b.availablePaymentTerms).toBe("P1");
+      expect(b.p1DueDate).toBe("Jan 22, 2027");
+      expect(b.p1Amount).toBe(149.5);
+    }
+  });
 });

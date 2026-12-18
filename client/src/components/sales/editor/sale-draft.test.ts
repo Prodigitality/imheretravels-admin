@@ -245,14 +245,28 @@ describe("percent discount model", () => {
     expect(input?.tours[0].ladder).toBeUndefined();
   });
 
-  it("previews every slot at 20% off the from price, in whole pounds", () => {
+  it("previews every slot at 20% off the from price, to the penny", () => {
     const d = withDiscountType(tiered(), "percent");
     const m = draftModel(d);
     const slots = previewSlots(undefined, d.tours[0], 1449, Date.now(), m);
     expect(slots).toHaveLength(10);
-    expect(new Set(slots.map((s) => s.salePrice))).toEqual(new Set([1159]));
-    expect(slots[0]).toMatchObject({ discount: 290, discountPct: 20 });
+    expect(new Set(slots.map((s) => s.salePrice))).toEqual(new Set([1159.2]));
+    expect(slots[0]).toMatchObject({ discount: 289.8, discountPct: 20 });
     expect(heroOfferLabel(d)).toBe("20% off");
+  });
+
+  it("sends visibility and fixed-deposit terms, and checks them", () => {
+    const base = { ...withDiscountType(tiered(), "percent"), visibility: "private" as const };
+    const ok = toSaleInput({ ...base, fixedDeposit: true, depositGBP: "500", balanceDueDate: "2027-01-22" }, opts());
+    expect(ok.errors).toEqual([]);
+    expect(ok.input?.visibility).toBe("private");
+    expect(ok.input?.paymentTerms).toEqual({ depositGBP: 500, balanceDueDate: "2027-01-22" });
+    expect(toSaleInput({ ...base, fixedDeposit: false, depositGBP: "500" }, opts()).input?.paymentTerms).toBeNull();
+    const bad = toSaleInput({ ...base, fixedDeposit: true, depositGBP: "", balanceDueDate: "" }, opts());
+    expect(bad.errors.map((e) => e.message)).toEqual([
+      "Enter the deposit each traveller pays (more than £0)",
+      "Pick the date the balance is due",
+    ]);
   });
 
   it("refuses a percent that isn't a whole 1–99", () => {

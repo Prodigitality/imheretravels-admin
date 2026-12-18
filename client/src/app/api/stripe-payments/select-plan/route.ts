@@ -101,14 +101,6 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Check if payment plan already selected
-    if (bookingData.paymentPlan) {
-      return NextResponse.json(
-        { error: "Booking already has a payment plan selected" },
-        { status: 400 },
-      );
-    }
-
     console.log("📊 Processing booking with payment plan");
 
     // Fetch the payment term document to get the name
@@ -146,11 +138,31 @@ export async function POST(req: NextRequest) {
       paymentPlanString = "Full Payment";
     }
 
+    // Check if payment plan already selected. Choosing the same plan again is a
+    // no-op success, so a party confirm that failed half-way can be retried.
+    if (bookingData.paymentPlan) {
+      if (bookingData.paymentPlan === paymentPlanString) {
+        return NextResponse.json({
+          success: true,
+          bookingDocumentId,
+          paymentPlan: bookingData.paymentPlan,
+          message: "Payment plan already selected",
+        });
+      }
+      return NextResponse.json(
+        { error: "Booking already has a payment plan selected" },
+        { status: 400 },
+      );
+    }
+
     const reservationDate = bookingData.reservationDate || bookingData.createdAt;
     const daysBetween = getDaysBetweenDates(reservationDate, bookingData.tourDate);
+    // A booking's approved date override (e.g. a fixed-deposit sale's balance
+    // date) replaces the rule, as it does in the grid columns.
     const eligibleLastFridays = getEligible2ndOfMonths(
       reservationDate,
       bookingData.tourDate,
+      bookingData.installmentDatesOverride,
     );
     const computedPaymentCondition = getPaymentCondition(
       bookingData.tourDate,
@@ -234,6 +246,7 @@ export async function POST(req: NextRequest) {
       p2AmountPaid: bookingData.p2AmountPaid ?? null,
       p3AmountPaid: bookingData.p3AmountPaid ?? null,
       p4AmountPaid: bookingData.p4AmountPaid ?? null,
+      installmentDatesOverride: bookingData.installmentDatesOverride,
     };
 
     // Calculate all payment plan fields

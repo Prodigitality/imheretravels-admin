@@ -85,3 +85,28 @@ describe("discount model", () => {
     expect(parseDiscountModel({ type: "percent", percent: 20 })).toEqual({ type: "percent", percent: 20 });
   });
 });
+
+describe("fixed-deposit terms", () => {
+  it("parse only a positive deposit and a yyyy-mm-dd balance date", async () => {
+    const { parsePaymentTerms } = await import("./slots");
+    expect(parsePaymentTerms(undefined)).toBeNull();
+    expect(parsePaymentTerms({ depositGBP: 0, balanceDueDate: "2027-01-22" })).toBeNull();
+    expect(parsePaymentTerms({ depositGBP: 500, balanceDueDate: "22/01/2027" })).toBeNull();
+    expect(parsePaymentTerms({ depositGBP: 500, balanceDueDate: "2027-01-22" })).toEqual({ depositGBP: 500, balanceDueDate: "2027-01-22" });
+  });
+
+  it("charge the deposit, or the whole sale price when it is lower", async () => {
+    const { saleDepositFor } = await import("./slots");
+    const terms = { depositGBP: 500, balanceDueDate: "2027-01-22" };
+    expect(saleDepositFor(649.5, terms)).toBe(500);
+    expect(saleDepositFor(449.5, terms)).toBe(449.5);
+    expect(saleDepositFor(500, terms)).toBe(500);
+  });
+
+  it("treat anything but private as public", async () => {
+    const { parseVisibility } = await import("./slots");
+    expect(parseVisibility(undefined)).toBe("public");
+    expect(parseVisibility("private")).toBe("private");
+    expect(parseVisibility("hidden")).toBe("public");
+  });
+});

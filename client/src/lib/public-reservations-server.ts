@@ -190,8 +190,19 @@ export function toPublicReservation(id: string, data: Record<string, any>, extra
       ? {
           conflict: data.sale.conflict === true,
           slots: Array.isArray(data.sale.slots)
-            ? data.sale.slots.map((s: any) => ({ index: s.index, salePrice: s.salePrice }))
+            ? data.sale.slots.map((s: any) => ({
+                index: s.index,
+                salePrice: s.salePrice,
+                ...(typeof s.deposit === "number" ? { deposit: s.deposit } : {}),
+              }))
             : [],
+          // Fixed-deposit sale: the balance date step 3 shows after a refresh.
+          paymentTerms: data.sale.paymentTerms
+            ? {
+                depositGBP: data.sale.paymentTerms.depositGBP,
+                balanceDueDate: data.sale.paymentTerms.balanceDueDate,
+              }
+            : null,
         }
       : undefined,
     timestamps: { createdAt: data.timestamps?.createdAt, updatedAt: data.timestamps?.updatedAt },

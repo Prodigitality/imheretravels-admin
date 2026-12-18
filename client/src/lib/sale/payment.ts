@@ -6,6 +6,7 @@ import { adminDb } from "@/lib/firebase-admin-db";
 import { SaleError, linkPaymentToHold, requireActiveHold } from "./holds";
 import { parseHoldParam, toMs } from "./store";
 import { datePrice, slotPrice } from "./pricing";
+import { parsePaymentTerms, saleDepositFor } from "./slots";
 
 const stripe = () => new Stripe(process.env.STRIPE_SECRET_KEY!);
 
@@ -69,7 +70,9 @@ export async function initSaleReservationPayment(opts: {
   }
 
   const priced = await priceForDate(hold.tourPackageId, data.tour?.date || undefined, hold.partySize, hold.excludedDates ?? []);
-  const amountGBP = priced.fee;
+  // Fixed-deposit sale (terms fixed when the hold was claimed): each traveller
+  // pays min(deposit, their sale price) instead of the tour's reservation fee.
+  const terms = parsePaymentTerms(hold.paymentTerms);
   // Exact per-slot prices for the chosen date (the hold had "from" prices).
   const slots = [...hold.slots]
     .sort((a, b) => a.index - b.index)
@@ -83,8 +86,14 @@ export async function initSaleReservationPayment(opts: {
         ...(s.discountPct ? { discountPct: s.discountPct } : {}),
         originalPrice: priced.datePrice,
         salePrice: dated.salePrice,
+        ...(terms ? { deposit: saleDepositFor(dated.salePrice, terms) } : {}),
       };
     });
+  const amountGBP = terms
+    ? Math.round(slots.reduce((sum, s) => sum + (s.deposit ?? 0), 0) * 100) / 100
+    : priced.fee;
+  // A fixed-deposit sale needs a date to price on (the hold has only "from" prices).
+  if (terms && !data.tour?.date) throw new SaleError(409, "tour_date_unavailable");
   const amountPence = Math.round(amountGBP * 100);
 
   let intent: Stripe.PaymentIntent | null = null;
@@ -106,7 +115,7 @@ export async function initSaleReservationPayment(opts: {
         currency: "gbp",
         receipt_email: opts.email || undefined,
         payment_method_types: ["card"],
-        description: `Reservation fee · ${hold.saleName} · ${hold.tourName} (${hold.partySize} ${hold.partySize === 1 ? "slot" : "slots"})`,
+        description: `${terms ? "Deposit" : "Reservation fee"} · ${hold.saleName} · ${hold.tourName} (${hold.partySize} ${hold.partySize === 1 ? "slot" : "slots"})`,
         metadata: {
           email: opts.email,
           tourPackageId: hold.tourPackageId,
@@ -115,6 +124,7 @@ export async function initSaleReservationPayment(opts: {
           source: "sale-hold",
           numberOfGuests: String(hold.partySize),
           saleId: hold.saleId,
+          saleName: hold.saleName,
           holdId: parsed.holdId,
           slotIndexes: hold.slotIndexes.join(","),
         },
@@ -137,6 +147,8 @@ export async function initSaleReservationPayment(opts: {
       slotIndexes: hold.slotIndexes,
       // Slot prices in ladder order; traveller i (0 = main booker) pays slots[i].
       slots,
+      // Booking creation sets each traveller's deposit and balance date from these.
+      paymentTerms: terms,
     },
     "timestamps.updatedAt": FieldValue.serverTimestamp(),
   });

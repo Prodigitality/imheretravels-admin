@@ -7,7 +7,11 @@
 
 import { Timestamp } from "firebase/firestore";
 
-import { computeEligibleInstallmentDates } from "./installment-schedule";
+import {
+  computeEligibleInstallmentDates,
+  parseInstallmentDatesOverride,
+  toCivilUTC,
+} from "./installment-schedule";
 import {
   resolveInstallmentSchedule,
   roundCurrency,
@@ -409,11 +413,18 @@ export function getDaysBetweenDates(
 export function getEligibleInstallmentDates(
   reservationDate: unknown,
   tourDate: unknown,
+  /** The booking's "Installment Dates Override" (approved exception, e.g. a fixed-deposit sale's balance date). */
+  installmentDatesOverride?: unknown,
 ): Date[] {
   const res = toDate(reservationDate);
   const tour = toDate(tourDate);
 
   if (!res || !tour) return [];
+
+  // Same precedence as the grid columns (resolveInstallmentDatesLocal): a valid
+  // override replaces the rule. Returned as UTC-midnight civil dates, like the rule.
+  const override = parseInstallmentDatesOverride(installmentDatesOverride);
+  if (override) return override.map(toCivilUTC);
 
   return computeEligibleInstallmentDates(
     normalizeUTCDate(res),
@@ -427,9 +438,10 @@ export function getEligibleInstallmentDates(
 export function getEligible2ndOfMonths(
   reservationDate: unknown,
   tourDate: unknown,
+  installmentDatesOverride?: unknown,
 ): number | "" {
   if (!toDate(reservationDate) || !toDate(tourDate)) return "";
-  return getEligibleInstallmentDates(reservationDate, tourDate).length;
+  return getEligibleInstallmentDates(reservationDate, tourDate, installmentDatesOverride).length;
 }
 
 /**
@@ -534,6 +546,7 @@ export function generateInstallmentDueDates(
   tourDate: unknown,
   paymentPlan: string,
   paymentCondition: string,
+  installmentDatesOverride?: unknown,
 ): {
   p1DueDate: string;
   p2DueDate: string;
@@ -548,7 +561,11 @@ export function generateInstallmentDueDates(
   const tour = toDate(tourDate);
   if (!res || !tour) return result;
 
-  const validDates = getEligibleInstallmentDates(reservationDate, tourDate);
+  const validDates = getEligibleInstallmentDates(
+    reservationDate,
+    tourDate,
+    installmentDatesOverride,
+  );
 
   const fmt = (d: Date) =>
     d.toLocaleDateString("en-US", {
@@ -898,6 +915,8 @@ export interface BookingCreationInput {
    * the discounted cost too (by default only the main booker does).
    */
   discountAppliesToGuest?: boolean;
+  /** Approved instalment dates (yyyy-mm-dd, comma-separated) replacing the rule; see installment-schedule.ts. */
+  installmentDatesOverride?: string;
   paymentMethod: "Stripe" | "Revolut";
 
   // Group booking (if applicable)
@@ -1012,7 +1031,11 @@ export async function createBookingData(
 
   // Calculate payment-related fields
   const daysBetween = getDaysBetweenDates(now, normalizedTourDate);
-  const eligible2ndOfMonths = getEligible2ndOfMonths(now, normalizedTourDate);
+  const eligible2ndOfMonths = getEligible2ndOfMonths(
+    now,
+    normalizedTourDate,
+    input.installmentDatesOverride,
+  );
   const paymentCondition = getPaymentCondition(
     normalizedTourDate,
     eligible2ndOfMonths,
@@ -1047,6 +1070,7 @@ export async function createBookingData(
         normalizedTourDate,
         "", // Empty paymentPlan at step 2 - shows all available dates comma-separated
         paymentCondition,
+        input.installmentDatesOverride,
       );
 
   // At step 2, calculate pxAmounts with empty paymentPlan (matches EditBookingModal logic)
@@ -1173,6 +1197,8 @@ export interface PaymentPlanUpdateInput {
   p2AmountPaid?: number | string | null;
   p3AmountPaid?: number | string | null;
   p4AmountPaid?: number | string | null;
+  /** The booking's "Installment Dates Override"; replaces the rule for due dates. */
+  installmentDatesOverride?: unknown;
 }
 
 export interface PaymentPlanUpdateResult {
@@ -1230,6 +1256,7 @@ export function calculatePaymentPlanUpdate(
     normalizedTourDate,
     input.paymentPlan,
     input.paymentCondition,
+    input.installmentDatesOverride,
   );
 
   // Calculate installment amounts (with due dates for proper calculation)
