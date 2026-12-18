@@ -146,12 +146,12 @@ export default function BirthdatePickerModal({
       </div>
 
       {open && createPortal(
-        <div className={`fixed inset-0 z-[9999] flex items-center justify-center ${isClosing ? 'animate-[fadeOut_150ms_ease-in]' : 'animate-[fadeIn_150ms_ease-out]'}`} role="dialog" aria-modal="true" aria-label="Birthdate picker">
+        <div className={`fixed inset-0 z-[9999] flex items-center justify-center ${isClosing ? 'animate-[fadeOut_200ms_ease-in_forwards]' : 'animate-[fadeIn_150ms_ease-out]'}`} role="dialog" aria-modal="true" aria-label="Birthdate picker">
           {/* backdrop */}
           <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={handleClose} />
 
           {/* card */}
-          <div className={`relative w-full max-w-md mx-4 rounded-2xl bg-card border border-border shadow-2xl overflow-visible ${isClosing ? 'animate-[scaleOut_200ms_ease-in]' : 'animate-[scaleIn_200ms_ease-out]'}`}>
+          <div className={`relative w-full max-w-md mx-4 rounded-2xl bg-card border border-border shadow-2xl overflow-visible ${isClosing ? 'animate-[scaleOut_200ms_ease-in_forwards]' : 'animate-[scaleIn_200ms_ease-out]'}`}>
             {/* header */}
             <div className="flex items-center justify-between px-5 py-4 border-b border-border">
               <h3 className="text-base font-semibold text-foreground">{label}</h3>

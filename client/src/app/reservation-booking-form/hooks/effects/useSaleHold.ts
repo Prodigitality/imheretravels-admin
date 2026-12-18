@@ -76,12 +76,32 @@ export function useSaleHold() {
     setHoldParam(param);
     setReturnPath(readReturnPath());
     setPhase("loading");
-    fetch(`/api/public/sale/holds/${encodeURIComponent(parts.holdId)}`, {
-      headers: { "X-Hold-Token": parts.token },
-      cache: "no-store",
-    })
+    let cancelled = false;
+    // Only a 404 means the link is bad. A network blip or a 5xx during a busy
+    // sale is retried (about 7s in all) instead of sending the customer away.
+    const loadHold = async (): Promise<Response> => {
+      const delays = [0, 1_000, 2_000, 4_000];
+      let last: unknown = null;
+      for (const delay of delays) {
+        if (delay) await new Promise((r) => window.setTimeout(r, delay));
+        if (cancelled) throw new Error("cancelled");
+        try {
+          const res = await fetch(`/api/public/sale/holds/${encodeURIComponent(parts.holdId)}`, {
+            headers: { "X-Hold-Token": parts.token },
+            cache: "no-store",
+          });
+          if (res.ok || res.status === 404) return res;
+          last = new Error(`status ${res.status}`);
+        } catch (err) {
+          last = err;
+        }
+      }
+      throw last ?? new Error("hold_load_failed");
+    };
+    loadHold()
       .then(async (res) => {
-        if (!res.ok) throw new Error(res.status === 404 ? "invalid" : "error");
+        if (!res.ok) throw new Error("invalid");
+        if (cancelled) return;
         applyView((await res.json()).hold);
         // Back from a refresh: reclaim the hold. Repeated once in case the old
         // page's "leaving" call reaches the server after this one.
@@ -93,7 +113,12 @@ export function useSaleHold() {
         void reclaim();
         window.setTimeout(reclaim, RECLAIM_RETRY_MS);
       })
-      .catch(() => setPhase("invalid"));
+      .catch(() => {
+        if (!cancelled) setPhase("invalid");
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [applyView]);
 
   // Tick from timestamps, never by counting intervals: iOS Safari pauses

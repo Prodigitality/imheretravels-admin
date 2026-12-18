@@ -5,7 +5,7 @@ import {
 } from "../../utils/formQueryParams";
 
 type RouterLike = {
-  replace: (url: string) => void;
+  replace: (url: string, options?: { scroll?: boolean }) => void;
 };
 
 type TourPackage = {
@@ -53,7 +53,7 @@ export const useReservationUrlSync = ({
       try {
         const newUrl = `${window.location.pathname}?paymentid=${docId}`;
         try {
-          router.replace(newUrl);
+          router.replace(newUrl, { scroll: false });
         } catch (e) {
           if (debug) {
             console.debug("replaceWithPaymentId: router.replace failed", "", e);
@@ -89,7 +89,7 @@ export const useReservationUrlSync = ({
         const params = new URLSearchParams(window.location.search);
         params.set("tour", String(selectedPackageSlug));
         const newUrl = `${window.location.pathname}?${params.toString()}`;
-        router.replace(newUrl);
+        router.replace(newUrl, { scroll: false });
       }
     } catch (err) {
       console.debug("Failed to set tour query param:", err);
@@ -189,7 +189,7 @@ export const useReservationUrlSync = ({
         key: "tour",
         value: slug ? String(slug) : null,
       });
-      router.replace(newUrl);
+      router.replace(newUrl, { scroll: false });
     } catch (err) {
       console.debug("Failed to sync tour query param on selection:", err);
     }
@@ -245,7 +245,7 @@ export const useReservationUrlSync = ({
         key: "tourdate",
         value: tourDate ? String(tourDate) : null,
       });
-      router.replace(newUrl);
+      router.replace(newUrl, { scroll: false });
     } catch (err) {
       console.debug("Failed to sync tourdate query param:", err);
     }

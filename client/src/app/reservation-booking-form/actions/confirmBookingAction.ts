@@ -32,7 +32,15 @@ type ConfirmBookingActionInput = {
   setBookingConfirmed: (value: boolean) => void;
   onAlert: (message: string) => void;
   onError: (error: unknown) => void;
+  /** How long to wait for the webhook to create the bookings (tests pass 0). */
+  bookingWaitMs?: number;
 };
+
+/** Shown when the bookings still don't exist after waiting: the payment is safe. */
+export const BOOKING_NOT_READY_MESSAGE =
+  "We've received your payment and are still creating your booking. Please wait a minute, then tap Confirm again.";
+
+const POLL_MS = 2_000;
 
 export const runConfirmBookingAction = async ({
   paymentConfirmed,
@@ -50,6 +58,7 @@ export const runConfirmBookingAction = async ({
   setBookingConfirmed,
   onAlert,
   onError,
+  bookingWaitMs = 20_000,
 }: ConfirmBookingActionInput): Promise<void> => {
   try {
     setConfirmingBooking(true);
@@ -85,18 +94,25 @@ export const runConfirmBookingAction = async ({
       );
     }
 
-    const paymentDocData = await getReservation(paymentDocId);
-    if (!paymentDocData) {
-      throw new Error("Payment document not found in Firestore");
+    // The Stripe webhook creates the bookings; when it is slow, step 3 can be
+    // reached before they exist. Wait for them rather than failing at once.
+    let bookingDocumentIds: string[] = [];
+    const waitUntil = Date.now() + bookingWaitMs;
+    for (;;) {
+      const paymentDocData = await getReservation(paymentDocId);
+      if (!paymentDocData) {
+        throw new Error("Payment document not found in Firestore");
+      }
+      bookingDocumentIds = resolveBookingDocumentIds(
+        paymentDocData as Parameters<typeof resolveBookingDocumentIds>[0],
+      );
+      if (bookingDocumentIds.length > 0 || Date.now() >= waitUntil) break;
+      await new Promise((resolve) => setTimeout(resolve, POLL_MS));
     }
-    const bookingDocumentIds = resolveBookingDocumentIds(
-      paymentDocData as Parameters<typeof resolveBookingDocumentIds>[0],
-    );
 
     if (bookingDocumentIds.length === 0) {
-      throw new Error(
-        "Booking has not been created yet. Please wait a moment and try again.",
-      );
+      onAlert(BOOKING_NOT_READY_MESSAGE);
+      return;
     }
 
     // Guests choose their own plan from their booking status link. A last-minute

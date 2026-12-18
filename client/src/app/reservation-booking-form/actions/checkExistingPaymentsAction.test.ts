@@ -84,6 +84,35 @@ describe("runExistingPaymentsFlowAction", () => {
     expect(setShowEmailModal).not.toHaveBeenCalled();
   });
 
+  it("stays on step 1 when the draft can't be created", async () => {
+    const setStep = vi.fn();
+    const setIsCreatingPayment = vi.fn();
+    await runExistingPaymentsFlowAction({
+      validate: () => true,
+      isCreatingPayment: false,
+      paymentDocId: null,
+      updateExistingPaymentDoc: async () => true,
+      createPlaceholder: async () => null,
+      completedSteps: [],
+      setCompletedSteps: vi.fn(),
+      setStep,
+      setIsCreatingPayment,
+      setModalLoading: vi.fn(),
+      setFoundStripePayments: vi.fn(),
+      setShowEmailModal: vi.fn(),
+      replaceWithPaymentId: vi.fn(),
+      skipLookup: true,
+      checkInput: {
+        fetchPayments: async () => [],
+        fetchBookingHasPaymentPlan: async () => false,
+        selectedPackageName: "Tour A",
+        tourDate: "2026-12-10",
+      },
+    });
+    expect(setStep).not.toHaveBeenCalled();
+    expect(setIsCreatingPayment).toHaveBeenLastCalledWith(false);
+  });
+
   it("opens modal with records when show-modal decision is returned", async () => {
     const setFoundStripePayments = vi.fn();
     const setShowEmailModal = vi.fn();

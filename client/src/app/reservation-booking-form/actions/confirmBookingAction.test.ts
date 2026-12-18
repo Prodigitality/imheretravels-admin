@@ -6,7 +6,7 @@ const getReservationMock = vi.fn(async (_id: string) => ({
 }));
 vi.mock("../api/reservationsApi", () => ({ getReservation: getReservationMock }));
 
-const { runConfirmBookingAction } = await import("./confirmBookingAction");
+const { runConfirmBookingAction, BOOKING_NOT_READY_MESSAGE } = await import("./confirmBookingAction");
 
 describe("runConfirmBookingAction", () => {
   it("alerts and returns early when plans are incomplete", async () => {
@@ -179,5 +179,55 @@ describe("runConfirmBookingAction", () => {
       ["main", "full_payment"],
       ["guest", "full_payment"],
     ]);
+  });
+});
+
+describe("runConfirmBookingAction when the bookings are not created yet", () => {
+  const base = () => ({
+    paymentConfirmed: true,
+    isLastMinute: false,
+    allPlansSelected: true,
+    numberOfPeople: 1,
+    paymentPlans: [{ plan: "p1_single_installment", tourCostShare: 1000, reservationFeeShare: 250 }],
+    availablePaymentPlans: [{ id: "p1_single_installment", type: "p1_single_installment", label: "P1" }],
+    bookingId: "",
+    paymentDocId: "doc-1",
+    email: "a@x.com",
+    tourPackage: "tour-1",
+    setConfirmingBooking: vi.fn(),
+    setFetchedPaymentPlanLabel: vi.fn(),
+    setBookingConfirmed: vi.fn(),
+    onAlert: vi.fn(),
+    onError: vi.fn(),
+  });
+
+  it("waits for the webhook's bookings, then sets the plan", async () => {
+    vi.useFakeTimers();
+    getReservationMock
+      .mockResolvedValueOnce({ id: "doc-1", bookingDocumentIds: [] } as any)
+      .mockResolvedValueOnce({ id: "doc-1", bookingDocumentIds: ["booking-doc-1"] } as any);
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue({
+      ok: true,
+      json: async () => ({ bookingDocumentId: "booking-doc-1" }),
+    } as any);
+    const input = base();
+    const run = runConfirmBookingAction({ ...input, bookingWaitMs: 10_000 });
+    await vi.advanceTimersByTimeAsync(2_000);
+    await run;
+    expect(input.setBookingConfirmed).toHaveBeenCalledWith(true);
+    expect(input.onAlert).not.toHaveBeenCalled();
+    fetchSpy.mockRestore();
+    vi.useRealTimers();
+  });
+
+  it("says the payment is safe instead of a generic error when they never appear", async () => {
+    getReservationMock.mockResolvedValueOnce({ id: "doc-1", bookingDocumentIds: [] } as any);
+    const input = base();
+    await runConfirmBookingAction({ ...input, bookingWaitMs: 0 });
+    expect(input.onAlert).toHaveBeenCalledWith(BOOKING_NOT_READY_MESSAGE);
+    expect(input.onAlert).not.toHaveBeenCalledWith(
+      "An error occurred while confirming your booking. Please try again.",
+    );
+    expect(input.setBookingConfirmed).not.toHaveBeenCalled();
   });
 });

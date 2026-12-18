@@ -24,11 +24,18 @@ type ReservationTourSelectionSidebarCardProps = {
   tourLocked?: boolean;
   /** Sale price for the whole party while slots are held (replaces the regular tour cost). */
   saleTotal?: number | null;
+  /** What the party pays at checkout while slots are held (e.g. a £500 deposit each). */
+  saleDueToday?: number | null;
 };
 
 const toPounds = (value?: number) => {
   const amount = typeof value === "number" ? value : 0;
-  return `\u00A3${amount.toLocaleString()}`;
+  // Pence when there are any (50% of £1,299 = £649.50, not £649.5).
+  const pence = Math.round(amount * 100) % 100 !== 0;
+  return `\u00A3${amount.toLocaleString("en-GB", {
+    minimumFractionDigits: pence ? 2 : 0,
+    maximumFractionDigits: 2,
+  })}`;
 };
 
 const displayDate = (date: string) => {
@@ -66,6 +73,7 @@ export default function ReservationTourSelectionSidebarCard({
   setTourDate,
   tourLocked = false,
   saleTotal = null,
+  saleDueToday = null,
 }: ReservationTourSelectionSidebarCardProps) {
   const [dateMenuOpen, setDateMenuOpen] = useState(false);
   const [imageLoaded, setImageLoaded] = useState(false);
@@ -405,8 +413,12 @@ export default function ReservationTourSelectionSidebarCard({
                           <span className="font-semibold text-[15px]">{toPounds(saleTotal ?? selectedTourCost)}</span>
                         </div>
                         <div className="flex items-center justify-between">
-                          <span className="font-medium text-muted-foreground">Reservation Fee</span>
-                          <span className="font-semibold text-[15px]">{toPounds(selectedReservationFee)}</span>
+                          <span className="font-medium text-muted-foreground">
+                            {saleTotal != null && saleDueToday != null ? "Due today (your party)" : "Reservation Fee"}
+                          </span>
+                          <span className="font-semibold text-[15px]">
+                            {toPounds(saleTotal != null && saleDueToday != null ? saleDueToday : selectedReservationFee)}
+                          </span>
                         </div>
                       </div>
                     )}

@@ -130,6 +130,9 @@ export const runExistingPaymentsFlowAction = async ({
 
     if (lookupDecision.type === "create-placeholder") {
       const id = await createPlaceholder();
+      // No draft (createPlaceholder already told the customer why): stay on
+      // step 1. Step 2 can't take a payment without one.
+      if (!id) return;
       if (!completedSteps.includes(1)) {
         setCompletedSteps([...completedSteps, 1]);
       }
@@ -151,6 +154,7 @@ export const runExistingPaymentsFlowAction = async ({
 
     try {
       const fallbackId = await createPlaceholder();
+      if (!fallbackId) return;
       if (!completedSteps.includes(1)) {
         setCompletedSteps([...completedSteps, 1]);
       }

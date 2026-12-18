@@ -399,6 +399,20 @@ const Page = () => {
     onDone: () => setStep(3),
   });
 
+  // URL updates no longer jump the page to the top (router.replace with
+  // scroll: false), so bring the new step into view ourselves, and only when
+  // its top has scrolled off screen (Continue is at the bottom on mobile).
+  const stepsTopRef = useRef<HTMLDivElement>(null);
+  const shownStepRef = useRef(step);
+  useEffect(() => {
+    if (shownStepRef.current === step) return;
+    shownStepRef.current = step;
+    const el = stepsTopRef.current;
+    if (el && el.getBoundingClientRect().top < 0) {
+      el.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  }, [step]);
+
   const sale = useSaleHold();
   const saleHold = sale.hold;
   const saleLocksSelection =
@@ -870,6 +884,11 @@ const Page = () => {
     setShowEmailModal(false);
     setIsCreatingPayment(true);
     const id = await createPlaceholder();
+    // No draft (the customer was told why): stay on step 1.
+    if (!id) {
+      setIsCreatingPayment(false);
+      return;
+    }
     if (!completedSteps.includes(1)) {
       setCompletedSteps([...completedSteps, 1]);
     }
@@ -1014,6 +1033,7 @@ const Page = () => {
                       ? saleTravellerPrices.reduce((sum, p) => sum + p, 0)
                       : null
                   }
+                  saleDueToday={saleTravellerPrices ? depositAmount : null}
                 />
               </div>
             </aside>
@@ -1026,7 +1046,8 @@ const Page = () => {
               }`}
             >
               <div
-                className={`mx-auto w-full max-w-[760px] ${
+                ref={stepsTopRef}
+                className={`mx-auto w-full max-w-[760px] scroll-mt-4 ${
                   sale.isSaleHold ? "pt-12 lg:pt-0" : ""
                 }`}
               >
