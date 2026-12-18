@@ -6,6 +6,8 @@ const store = new Map<string, Record<string, any>>();
 const addedDocs: Array<{ collectionPath: string; data: Record<string, any> }> =
   [];
 let autoIdCounter = 0;
+/** Every updateDoc, in order: the doc path and the keys written. */
+const updateLog: Array<{ path: string; keys: string[] }> = [];
 
 const makeDocRef = (collectionPath: string, id: string): DocRef => ({
   __path: `${collectionPath}/${id}`,
@@ -93,6 +95,7 @@ vi.mock("@/lib/server-firestore", () => {
       return makeDocRef(collectionRef.collectionPath, id);
     },
     updateDoc: async (ref: DocRef, updates: Record<string, any>) => {
+      updateLog.push({ path: ref.__path, keys: Object.keys(updates) });
       const existing = store.get(ref.__path) || {};
       // Apply dot-notation updates shallowly enough for our needs
       const merged: Record<string, any> = { ...existing };
@@ -590,6 +593,7 @@ describe("createBookingsForReservationPayment - sale slot pricing", () => {
   beforeEach(() => {
     store.clear();
     addedDocs.length = 0;
+    updateLog.length = 0;
     autoIdCounter = 0;
     saleMocks.convertHold.mockReset();
     saleMocks.attachBookingsToHold.mockReset();
@@ -710,6 +714,16 @@ describe("createBookingsForReservationPayment - sale slot pricing", () => {
       expect(b.p1Amount).toBe(149.5);
       expect(b.paidTerms).toBe(0);
     }
+
+    // Linking the payment sends Reservation Confirmed, so the plan comes first.
+    const linkAt = updateLog.findIndex(
+      (u) => u.path === `stripePayments/${SALE_PAYMENT_ID}` && u.keys.includes("booking.documentId"),
+    );
+    const planWrites = updateLog
+      .map((u, i) => (u.path.startsWith("bookings/") && u.keys.includes("paymentPlan") ? i : -1))
+      .filter((i) => i >= 0);
+    expect(planWrites).toHaveLength(2);
+    expect(linkAt).toBeGreaterThan(Math.max(...planWrites));
   });
 
   it("leaves the plan to the guest on a sale without a fixed deposit", async () => {
