@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { isValidShareToken } from "@/lib/website-visits-share";
 import { getWebsiteVisitsReport, normaliseRange, ReportRangeError } from "@/lib/website-visits-server";
+import { isVisitPage } from "@/types/website-visits";
 
 /**
  * GET /api/public/website-visits/[token]?start&end
@@ -18,8 +19,10 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       return NextResponse.json({ success: false, error: "This link is no longer active." }, { status: 404, headers });
     }
     const { searchParams } = request.nextUrl;
-    const { start, end } = normaliseRange(searchParams.get("start"), searchParams.get("end"));
-    const report = await getWebsiteVisitsReport(start, end);
+    const rawPage = searchParams.get("page") ?? "sale";
+    if (!isVisitPage(rawPage)) throw new ReportRangeError("Unknown page.");
+    const { start, end } = normaliseRange(searchParams.get("start"), searchParams.get("end"), rawPage);
+    const report = await getWebsiteVisitsReport(start, end, rawPage);
     return NextResponse.json({ success: true, report }, { headers });
   } catch (error) {
     if (error instanceof ReportRangeError) {

@@ -7,11 +7,11 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
 import { staffFetch } from "@/lib/staff-fetch";
-import type { WebsiteVisitsReport as Report } from "@/types/website-visits";
+import type { VisitPage, WebsiteVisitsReport as Report } from "@/types/website-visits";
 import WebsiteVisitsReport from "./WebsiteVisitsReport";
 
-async function loadReport(start: string, end: string): Promise<Report> {
-  const res = await staffFetch(`/api/reports/website-visits?start=${start}&end=${end}`);
+async function loadReport(start: string, end: string, page: VisitPage): Promise<Report> {
+  const res = await staffFetch(`/api/reports/website-visits?page=${page}&start=${start}&end=${end}`);
   const data = await res.json();
   if (!res.ok || !data.success) throw new Error(data.error || "Couldn't load the report");
   return data.report as Report;

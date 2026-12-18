@@ -8,7 +8,9 @@ import type {
   WebsiteVisitsCampaign,
   WebsiteVisitsDay,
   WebsiteVisitsReport,
+  VisitPage,
 } from "@/types/website-visits";
+import { VISIT_PAGES } from "@/types/website-visits";
 
 /**
  * Builds the Website visits report from www's cookie-free counter
@@ -59,9 +61,13 @@ function num(v: unknown): number {
 export class ReportRangeError extends Error {}
 
 /** Clamp and validate a requested range (Manila dates, inclusive). */
-export function normaliseRange(startRaw: string | null, endRaw: string | null): { start: string; end: string } {
+export function normaliseRange(
+  startRaw: string | null,
+  endRaw: string | null,
+  page: VisitPage = "sale",
+): { start: string; end: string } {
   const today = manilaToday();
-  let start = startRaw && DATE.test(startRaw) ? startRaw : COUNTER_START;
+  let start = startRaw && DATE.test(startRaw) ? startRaw : VISIT_PAGES[page].counterStart;
   let end = endRaw && DATE.test(endRaw) ? endRaw : today;
   if (end > today) end = today;
   if (start > end) throw new ReportRangeError("The start date is after the end date.");
@@ -69,10 +75,15 @@ export function normaliseRange(startRaw: string | null, endRaw: string | null): 
   return { start, end };
 }
 
-export async function getWebsiteVisitsReport(start: string, end: string): Promise<WebsiteVisitsReport> {
+export async function getWebsiteVisitsReport(
+  start: string,
+  end: string,
+  page: VisitPage = "sale",
+): Promise<WebsiteVisitsReport> {
+  const counterStart = VISIT_PAGES[page].counterStart;
   const [snap, ga4] = await Promise.all([
     adminDb().collection(COLLECTION).where("day", ">=", start).where("day", "<=", end).get(),
-    getGa4MetaSessions(start, end),
+    getGa4MetaSessions(start, end, page),
   ]);
 
   const byDay = new Map<string, { meta: VisitCounts; other: VisitCounts }>();
@@ -80,6 +91,8 @@ export async function getWebsiteVisitsReport(start: string, end: string): Promis
 
   for (const doc of snap.docs) {
     const d = doc.data();
+    // Docs without `page` are www's own pages (the "sale" report).
+    if ((typeof d.page === "string" ? d.page : "sale") !== page) continue;
     const source = typeof d.source === "string" ? d.source : "(none)";
     if (IGNORED_SOURCES.has(source)) continue;
     const campaign = typeof d.campaign === "string" ? d.campaign : "(none)";
@@ -103,7 +116,7 @@ export async function getWebsiteVisitsReport(start: string, end: string): Promis
   }
 
   // One row per day from the counter's first day, zeros included.
-  const first = start < COUNTER_START ? COUNTER_START : start;
+  const first = start < counterStart ? counterStart : start;
   const days: WebsiteVisitsDay[] = [];
   for (let day = first; day <= end; day = addDays(day, 1)) {
     const entry = byDay.get(day) ?? { meta: zero(), other: zero() };
@@ -111,7 +124,7 @@ export async function getWebsiteVisitsReport(start: string, end: string): Promis
       day,
       ...entry,
       ga4: ga4.connected ? (ga4.byDay[day] ?? { metaSale: 0, metaAll: 0 }) : null,
-      ...(DAY_NOTES[day] ? { note: DAY_NOTES[day] } : {}),
+      ...(page === "sale" && DAY_NOTES[day] ? { note: DAY_NOTES[day] } : {}),
     });
   }
 
@@ -130,9 +143,10 @@ export async function getWebsiteVisitsReport(start: string, end: string): Promis
   }
 
   return {
+    page,
     start,
     end,
-    counterStart: COUNTER_START,
+    counterStart,
     days: days.reverse(), // newest first
     campaigns: [...byCampaign.values()].sort(
       (a, b) => b.counts.saleVisits - a.counts.saleVisits || b.counts.visits - a.counts.visits,

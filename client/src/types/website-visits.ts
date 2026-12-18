@@ -4,6 +4,36 @@
  * the time zone of the Meta ad account and of GA4.
  */
 
+/**
+ * Pages the report can show. "sale" is www's sale page (docs without `page`);
+ * the others are landing pages hosted elsewhere that post to www's counter with
+ * `p` = the key (see www app/api/visit/route.ts). For those, saleVisits = page
+ * visits and saleThenTour = Reserve clicks.
+ */
+export const VISIT_PAGES = {
+  sale: {
+    label: "Sale page",
+    noun: "sale page",
+    next: "opened a tour",
+    nextShort: "→ tour page",
+    counterStart: "2026-11-26",
+    ga4: "Meta Ads sessions that landed on the sale page",
+  },
+  philippines: {
+    label: "Philippines page",
+    noun: "Philippines page",
+    next: "clicked Reserve",
+    nextShort: "→ Reserve",
+    counterStart: "2026-12-18",
+    ga4: "Meta Ads sessions that landed on trips.imheretravels.com/philippines",
+  },
+} as const;
+
+export type VisitPage = keyof typeof VISIT_PAGES;
+
+export const isVisitPage = (v: unknown): v is VisitPage =>
+  typeof v === "string" && Object.prototype.hasOwnProperty.call(VISIT_PAGES, v);
+
 export interface VisitCounts {
   /** Page loads on any page. */
   visits: number;
@@ -43,6 +73,7 @@ export interface WebsiteVisitsCampaign {
 }
 
 export interface WebsiteVisitsReport {
+  page: VisitPage;
   start: string;
   end: string;
   /** First day the counter has data for. */

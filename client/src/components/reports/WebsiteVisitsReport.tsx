@@ -17,15 +17,19 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { csvDateStamp, downloadCsv, toCsv } from "@/lib/csv-export";
-import type { VisitCounts, WebsiteVisitsDay, WebsiteVisitsReport as Report } from "@/types/website-visits";
+import {
+  VISIT_PAGES,
+  type VisitCounts,
+  type VisitPage,
+  type WebsiteVisitsDay,
+  type WebsiteVisitsReport as Report,
+} from "@/types/website-visits";
 
 /**
  * Website visits report: the www cookie-free visit counter next to GA4, per
  * Manila day. Shared by the staff page (Reports → Website visits) and the
  * agency's private link, which pass their own `load`.
  */
-
-const COUNTER_START = "2026-11-26";
 
 function manilaToday(): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Manila" }).format(new Date());
@@ -53,12 +57,15 @@ export default function WebsiteVisitsReport({
   load,
   aside,
 }: {
-  load: (start: string, end: string) => Promise<Report>;
+  load: (start: string, end: string, page: VisitPage) => Promise<Report>;
   /** Extra content under the controls (the staff page's share card). */
   aside?: ReactNode;
 }) {
   const today = manilaToday();
-  const [range, setRange] = useState({ start: COUNTER_START, end: today });
+  const [page, setPage] = useState<VisitPage>("sale");
+  const P = VISIT_PAGES[page];
+  const COUNTER_START = P.counterStart;
+  const [range, setRange] = useState({ start: COUNTER_START as string, end: today });
   const [report, setReport] = useState<Report | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -74,13 +81,20 @@ export default function WebsiteVisitsReport({
     setLoading(true);
     setError(null);
     try {
-      setReport(await load(range.start, range.end));
+      setReport(await load(range.start, range.end, page));
     } catch (e) {
       setError(e instanceof Error ? e.message : "Couldn't load the report");
     } finally {
       setLoading(false);
     }
-  }, [load, range.start, range.end]);
+  }, [load, range.start, range.end, page]);
+
+  const switchPage = (next: VisitPage) => {
+    if (next === page) return;
+    setReport(null);
+    setPage(next);
+    setRange({ start: VISIT_PAGES[next].counterStart, end: today });
+  };
 
   useEffect(() => {
     void refresh();
@@ -101,17 +115,17 @@ export default function WebsiteVisitsReport({
     if (!report) return;
     const csv = toCsv<WebsiteVisitsDay>(report.days, [
       { header: "Date (Manila)", value: (d) => d.day },
-      { header: "Sale page visits from Meta ads (counter)", value: (d) => d.meta.saleVisits },
-      { header: "Meta Ads sessions on sale page (GA4)", value: (d) => (d.ga4 ? d.ga4.metaSale : "") },
+      { header: `${P.label} visits from Meta ads (counter)`, value: (d) => d.meta.saleVisits },
+      { header: `Meta Ads sessions on ${P.noun} (GA4)`, value: (d) => (d.ga4 ? d.ga4.metaSale : "") },
       { header: "GA4 as % of counter", value: (d) => (d.ga4 ? pct(d.ga4.metaSale, d.meta.saleVisits) : "") },
-      { header: "Other sale page visits", value: (d) => d.other.saleVisits },
-      { header: "Total sale page visits", value: (d) => d.meta.saleVisits + d.other.saleVisits },
-      { header: "Meta visitors who then opened a tour", value: (d) => d.meta.saleThenTour },
-      { header: "Avg time on sale page, Meta (seconds)", value: (d) => avgSeconds(d.meta) ?? "" },
-      { header: "All site visits", value: (d) => d.meta.visits + d.other.visits },
+      { header: `Other ${P.noun} visits`, value: (d) => d.other.saleVisits },
+      { header: `Total ${P.noun} visits`, value: (d) => d.meta.saleVisits + d.other.saleVisits },
+      { header: `Meta visitors who then ${P.next}`, value: (d) => d.meta.saleThenTour },
+      { header: `Avg time on ${P.noun}, Meta (seconds)`, value: (d) => avgSeconds(d.meta) ?? "" },
+      ...(page === "sale" ? [{ header: "All site visits", value: (d: WebsiteVisitsDay) => d.meta.visits + d.other.visits }] : []),
       { header: "Note", value: (d) => d.note ?? "" },
     ]);
-    downloadCsv(`website-visits-${range.start}-to-${range.end}-${csvDateStamp()}.csv`, csv);
+    downloadCsv(`website-visits-${page}-${range.start}-to-${range.end}-${csvDateStamp()}.csv`, csv);
   };
 
   const t = report?.totals;
@@ -121,9 +135,24 @@ export default function WebsiteVisitsReport({
       <div>
         <h1 className="text-2xl font-bold text-foreground">Website visits</h1>
         <p className="text-sm text-muted-foreground">
-          Visits to the sale page from the cookie-free counter, next to GA4. Days are in Manila time, the same as the
+          Visits to the {P.noun} from the cookie-free counter, next to GA4. Days are in Manila time, the same as the
           Meta ad account.
         </p>
+      </div>
+
+      <div className="flex flex-wrap gap-2" role="tablist" aria-label="Page">
+        {(Object.keys(VISIT_PAGES) as VisitPage[]).map((key) => (
+          <Button
+            key={key}
+            size="sm"
+            role="tab"
+            aria-selected={page === key}
+            variant={page === key ? "default" : "outline"}
+            onClick={() => switchPage(key)}
+          >
+            {VISIT_PAGES[key].label}
+          </Button>
+        ))}
       </div>
 
       <div className="flex flex-wrap items-end gap-2">
@@ -183,10 +212,10 @@ export default function WebsiteVisitsReport({
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
         {[
-          { title: "Sale page visits from Meta ads", value: t?.meta.saleVisits, hint: "Cookie-free counter" },
-          { title: "Other sale page visits", value: t?.other.saleVisits, hint: "Other or no UTM source" },
-          { title: "Meta visitors who opened a tour", value: t?.meta.saleThenTour, hint: "After the sale page" },
-          { title: "Avg time on sale page", value: t ? fmtSeconds(avgSeconds(t.meta)) : undefined, hint: "Meta ad visitors" },
+          { title: `${P.label} visits from Meta ads`, value: t?.meta.saleVisits, hint: "Cookie-free counter" },
+          { title: `Other ${P.noun} visits`, value: t?.other.saleVisits, hint: "Other or no UTM source" },
+          { title: `Meta visitors who ${P.next}`, value: t?.meta.saleThenTour, hint: `After the ${P.noun}` },
+          { title: `Avg time on ${P.noun}`, value: t ? fmtSeconds(avgSeconds(t.meta)) : undefined, hint: "Meta ad visitors" },
           {
             title: "GA4 Meta Ads sessions",
             value: t?.ga4 ? t.ga4.metaSale : report ? "–" : undefined,
@@ -211,7 +240,7 @@ export default function WebsiteVisitsReport({
 
       <Card>
         <CardHeader>
-          <CardTitle>Sale page visits per day</CardTitle>
+          <CardTitle>{P.label} visits per day</CardTitle>
           <CardDescription>Meta ad visits from the counter, GA4&apos;s Meta Ads sessions, and other visits</CardDescription>
         </CardHeader>
         <CardContent>
@@ -248,8 +277,8 @@ export default function WebsiteVisitsReport({
                 <th className="py-2 pr-3 text-right font-medium">Meta ads (GA4)</th>
                 <th className="py-2 pr-3 text-right font-medium">GA4 vs counter</th>
                 <th className="py-2 pr-3 text-right font-medium">Other visits</th>
-                <th className="py-2 pr-3 text-right font-medium">Total sale page</th>
-                <th className="py-2 pr-3 text-right font-medium">Meta → tour page</th>
+                <th className="py-2 pr-3 text-right font-medium">Total {P.noun}</th>
+                <th className="py-2 pr-3 text-right font-medium">Meta {P.nextShort}</th>
                 <th className="py-2 text-right font-medium">Avg time (Meta)</th>
               </tr>
             </thead>
@@ -287,10 +316,10 @@ export default function WebsiteVisitsReport({
               <tr className="border-b text-left text-xs text-muted-foreground">
                 <th className="py-2 pr-3 font-medium">Source</th>
                 <th className="py-2 pr-3 font-medium">Campaign</th>
-                <th className="py-2 pr-3 text-right font-medium">Sale page visits</th>
-                <th className="py-2 pr-3 text-right font-medium">Then opened a tour</th>
-                <th className="py-2 pr-3 text-right font-medium">Avg time</th>
-                <th className="py-2 text-right font-medium">All site visits</th>
+                <th className="py-2 pr-3 text-right font-medium">{P.label} visits</th>
+                <th className="py-2 pr-3 text-right font-medium">Then {P.next}</th>
+                <th className={`py-2 ${page === "sale" ? "pr-3" : ""} text-right font-medium`}>Avg time</th>
+                {page === "sale" && <th className="py-2 text-right font-medium">All site visits</th>}
               </tr>
             </thead>
             <tbody>
@@ -300,8 +329,8 @@ export default function WebsiteVisitsReport({
                   <td className="py-2 pr-3">{c.campaign === "(none)" ? "–" : c.campaign}</td>
                   <td className="py-2 pr-3 text-right">{c.counts.saleVisits}</td>
                   <td className="py-2 pr-3 text-right">{c.counts.saleThenTour}</td>
-                  <td className="py-2 pr-3 text-right">{fmtSeconds(avgSeconds(c.counts))}</td>
-                  <td className="py-2 text-right">{c.counts.visits}</td>
+                  <td className={`py-2 ${page === "sale" ? "pr-3" : ""} text-right`}>{fmtSeconds(avgSeconds(c.counts))}</td>
+                  {page === "sale" && <td className="py-2 text-right">{c.counts.visits}</td>}
                 </tr>
               ))}
             </tbody>
@@ -318,10 +347,10 @@ export default function WebsiteVisitsReport({
             <strong className="text-foreground">Counter:</strong> counts every visit, whatever the visitor chooses in
             the cookie banner. It sets no cookies and keeps only totals. A visit is one page load, so a reload counts
             again. A visit is &ldquo;from Meta ads&rdquo; when it arrived on a link tagged utm_source=meta. Counting
-            started on 26 Nov 2026.
+            started on {fmtDay(COUNTER_START)} {COUNTER_START.slice(0, 4)}.
           </p>
           <p>
-            <strong className="text-foreground">GA4:</strong> Meta Ads sessions that landed on the sale page. GA4 only
+            <strong className="text-foreground">GA4:</strong> {P.ga4}. GA4 only
             sees visitors who accepted cookies, so it will normally be lower than the counter.
           </p>
           <p>

@@ -1,15 +1,15 @@
 "use client";
 
 import { useCallback } from "react";
-import type { WebsiteVisitsReport as Report } from "@/types/website-visits";
+import type { VisitPage, WebsiteVisitsReport as Report } from "@/types/website-visits";
 import WebsiteVisitsReport from "./WebsiteVisitsReport";
 
 /** The report as seen through the agency's private link (no login). */
 export default function WebsiteVisitsShared({ token }: { token: string }) {
   const load = useCallback(
-    async (start: string, end: string): Promise<Report> => {
+    async (start: string, end: string, page: VisitPage): Promise<Report> => {
       const res = await fetch(
-        `/api/public/website-visits/${encodeURIComponent(token)}?start=${start}&end=${end}`,
+        `/api/public/website-visits/${encodeURIComponent(token)}?page=${page}&start=${start}&end=${end}`,
         { cache: "no-store" },
       );
       const data = await res.json();
