@@ -27,7 +27,7 @@ describe("defaultSideEffects", () => {
     );
 
     expect(replace).toHaveBeenCalledWith(
-      "/reservation-booking-form?paymentid=pid-1",
+      "/reservation-booking-form?paymentid=pid-1&resume=1",
     );
     expect(replaceStateSpy).toHaveBeenCalled();
   });

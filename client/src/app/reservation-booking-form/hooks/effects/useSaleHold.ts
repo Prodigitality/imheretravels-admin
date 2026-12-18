@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { SaleHoldView } from "@/types/sale-events";
+import { SALE_HOLD_STORAGE_KEY } from "../../utils/formQueryParams";
 
 /**
  * Black Friday slot hold behind a `?hold=<holdId>.<token>` link from the www
@@ -10,7 +11,7 @@ import type { SaleHoldView } from "@/types/sale-events";
  * to `?paymentid=` once a payment doc exists.
  */
 
-const STORAGE_KEY = "iht_sale_hold";
+const STORAGE_KEY = SALE_HOLD_STORAGE_KEY;
 const FROM_STORAGE_KEY = "iht_sale_hold_from";
 const RECLAIM_RETRY_MS = 6_000;
 

@@ -1,7 +1,9 @@
 ﻿import { useCallback, useEffect, useRef } from "react";
 import {
+  buildPaymentIdUrl,
   buildUrlWithQueryParam,
   hasPaymentIdParam,
+  readStoredSaleHold,
 } from "../../utils/formQueryParams";
 
 type RouterLike = {
@@ -51,7 +53,12 @@ export const useReservationUrlSync = ({
     (docId: string | null) => {
       if (!docId) return;
       try {
-        const newUrl = `${window.location.pathname}?paymentid=${docId}`;
+        const newUrl = buildPaymentIdUrl(
+          window.location.pathname,
+          docId,
+          window.location.search,
+          readStoredSaleHold(),
+        );
         try {
           router.replace(newUrl, { scroll: false });
         } catch (e) {

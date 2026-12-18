@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  buildPaymentIdUrl,
   buildUrlWithQueryParam,
   getQueryParam,
   hasPaymentIdParam,
@@ -48,5 +49,23 @@ describe("formQueryParams", () => {
         value: "pid-123",
       }),
     ).toBe("/reservation-booking-form?paymentid=pid-123");
+  });
+});
+
+describe("buildPaymentIdUrl", () => {
+  it("keeps the sale hold and asks for the draft to be resumed", () => {
+    expect(
+      buildPaymentIdUrl("/reservation-booking-form", "pid-1", "?hold=h1.tok&tour=ph&tourdate=2027-03-20"),
+    ).toBe("/reservation-booking-form?paymentid=pid-1&resume=1&hold=h1.tok");
+  });
+
+  it("falls back to the hold this tab remembers", () => {
+    expect(buildPaymentIdUrl("/f", "pid-1", "?paymentid=old", "h2.tok")).toBe(
+      "/f?paymentid=pid-1&resume=1&hold=h2.tok",
+    );
+  });
+
+  it("has no hold outside a sale", () => {
+    expect(buildPaymentIdUrl("/f", "pid-1", "?tour=ph", null)).toBe("/f?paymentid=pid-1&resume=1");
   });
 });

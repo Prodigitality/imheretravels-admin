@@ -13,6 +13,7 @@ import type {
   StoragePort,
 } from "../types/sideEffects";
 import { formNotice } from "@/app/reservation-booking-form/utils/formNotice";
+import { buildPaymentIdUrl, readStoredSaleHold } from "../utils/formQueryParams";
 
 const createStoragePort = (): StoragePort => ({
   getItem: (key) => sessionStorage.getItem(key),
@@ -37,7 +38,12 @@ const createNavigationPort = (router: RouterLike): NavigationPort => ({
   replaceWithPaymentId: (pathname, paymentDocId) => {
     if (!paymentDocId) return;
 
-    const nextUrl = `${pathname}?paymentid=${paymentDocId}`;
+    const nextUrl = buildPaymentIdUrl(
+      pathname,
+      paymentDocId,
+      typeof window !== "undefined" ? window.location.search : "",
+      readStoredSaleHold(),
+    );
 
     try {
       router.replace(nextUrl);
