@@ -130,7 +130,7 @@ describe("runConfirmBookingAction", () => {
 
     fetchSpy.mockRestore();
   });
-  const confirmParty = async (isLastMinute: boolean) => {
+  const confirmParty = async (isLastMinute: boolean, planEveryTraveller = false) => {
     getReservationMock.mockResolvedValueOnce({
       id: "doc-1",
       bookingDocumentIds: ["main", "guest"],
@@ -143,6 +143,7 @@ describe("runConfirmBookingAction", () => {
     await runConfirmBookingAction({
       paymentConfirmed: true,
       isLastMinute,
+      planEveryTraveller,
       allPlansSelected: true,
       numberOfPeople: 2,
       paymentPlans: [
@@ -171,6 +172,16 @@ describe("runConfirmBookingAction", () => {
     expect(plans.map((p) => [p.bookingDocumentId, p.paymentPlanId])).toEqual([["main", "p2"]]);
     // select-plan only accepts a booking its reservation created.
     expect(plans.every((p) => p.paymentDocId === "doc-1")).toBe(true);
+  });
+
+  it("gives every traveller the main booker's plan on a fixed-deposit sale", async () => {
+    // The guest's own entry is empty (only the main booker chooses); it used to
+    // fall back to Full Payment.
+    const plans = await confirmParty(false, true);
+    expect(plans.map((p) => [p.bookingDocumentId, p.paymentPlanId])).toEqual([
+      ["main", "p2"],
+      ["guest", "p2"],
+    ]);
   });
 
   it("puts everyone on full payment for a last-minute booking", async () => {

@@ -1,14 +1,7 @@
 // /api/stripe-payments/select-plan/route.ts
 import { NextRequest, NextResponse } from "next/server";
 import { db, doc, getDoc, updateDoc, serverTimestamp } from "@/lib/server-firestore";
-import {
-  calculatePaymentPlanUpdate,
-  getAvailablePaymentTerms,
-  getDaysBetweenDates,
-  getEligible2ndOfMonths,
-  getPaymentCondition,
-  type PaymentPlanUpdateInput,
-} from "@/lib/booking-calculations";
+import { computePlanContext, writePaymentPlan } from "@/lib/payment-plan/apply-plan";
 import { isPaidInFull, toDate } from "@/lib/finance/booking-finance";
 import { isManualBooking } from "@/lib/public-booking-view";
 import { resolveBookingDocumentIds } from "@/app/reservation-booking-form/utils/step3PaymentPlan";
@@ -155,25 +148,8 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const reservationDate = bookingData.reservationDate || bookingData.createdAt;
-    const daysBetween = getDaysBetweenDates(reservationDate, bookingData.tourDate);
-    // A booking's approved date override (e.g. a fixed-deposit sale's balance
-    // date) replaces the rule, as it does in the grid columns.
-    const eligibleLastFridays = getEligible2ndOfMonths(
-      reservationDate,
-      bookingData.tourDate,
-      bookingData.installmentDatesOverride,
-    );
-    const computedPaymentCondition = getPaymentCondition(
-      bookingData.tourDate,
-      eligibleLastFridays,
-      daysBetween,
-    );
-    const computedAvailableTerms = getAvailablePaymentTerms(
-      computedPaymentCondition,
-      !!bookingData.reasonForCancellation,
-    );
-    const isLastMinute = computedPaymentCondition === "Last Minute Booking";
+    const ctx = computePlanContext(bookingData);
+    const isLastMinute = ctx.isLastMinute;
 
     // Automatic selection (booking-status page): only for an admin-entered,
     // live booking whose sole option is the last-minute full payment.
@@ -218,101 +194,18 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    // Prepare input for payment plan calculation
-    const updateInput: PaymentPlanUpdateInput = {
-      paymentPlan: paymentPlanString,
-      reservationDate,
-      tourDate: bookingData.tourDate,
-      paymentCondition: computedPaymentCondition || bookingData.paymentCondition || "",
-      originalTourCost: bookingData.originalTourCost || 0,
-      discountedTourCost: bookingData.discountedTourCost || null,
-      reservationFee: bookingData.reservationFee || 250,
-      // Sale bookings price each traveller from their own slot.
-      isMainBooker: bookingData.isMainBooking !== false || !!bookingData.saleEventId,
-      creditAmount: bookingData.manualCredit || 0,
-      creditFrom: bookingData.creditFrom || "",
-      reminderDaysBefore: 7, // 7 days before due date
-      p1Amount: bookingData.p1Amount ?? null,
-      p2Amount: bookingData.p2Amount ?? null,
-      p3Amount: bookingData.p3Amount ?? null,
-      p4Amount: bookingData.p4Amount ?? null,
-      p1DatePaid: bookingData.p1DatePaid,
-      p2DatePaid: bookingData.p2DatePaid,
-      p3DatePaid: bookingData.p3DatePaid,
-      p4DatePaid: bookingData.p4DatePaid,
-      // Per-slot cash model (present on migrated / Stripe-paid bookings)
-      reservationAmountPaid: bookingData.reservationAmountPaid ?? null,
-      p1AmountPaid: bookingData.p1AmountPaid ?? null,
-      p2AmountPaid: bookingData.p2AmountPaid ?? null,
-      p3AmountPaid: bookingData.p3AmountPaid ?? null,
-      p4AmountPaid: bookingData.p4AmountPaid ?? null,
-      installmentDatesOverride: bookingData.installmentDatesOverride,
-    };
-
-    // Calculate all payment plan fields
-    const paymentUpdate = calculatePaymentPlanUpdate(updateInput);
-
-    console.log("📅 Payment plan calculated:", {
-      bookingId: bookingDocumentId,
-      paymentPlan: paymentUpdate.paymentPlan,
-      fullPaymentDueDate: paymentUpdate.fullPaymentDueDate,
-      p1DueDate: paymentUpdate.p1DueDate,
-      p2DueDate: paymentUpdate.p2DueDate,
-    });
-
-    // Update the booking document
-    await updateDoc(bookingDocRef, {
-      ...paymentUpdate,
-      daysBetweenBookingAndTourDate: daysBetween,
-      eligible2ndofmonths: eligibleLastFridays,
-      paymentCondition: computedPaymentCondition || bookingData.paymentCondition || "",
-      availablePaymentTerms: computedAvailableTerms || bookingData.availablePaymentTerms || "",
-      paidTerms: 0,
-      enablePaymentReminder: true,
-      selectedPlanAt: serverTimestamp(),
-      ...(auto && { planAutoSelected: true }),
-      updatedAt: serverTimestamp(),
-      ...(!bookingData.paymentMethod && { paymentMethod: "Stripe" }),
-    });
-
-    console.log(`✅ Booking ${bookingDocumentId} updated with payment plan`);
-
-    // Create notification for payment plan selection (don't block if it fails)
-    try {
-      const { createNotification } =
-        await import("@/lib/notification-server");
-
-      const travelerName =
-        `${bookingData.firstName || ""} ${bookingData.lastName || ""}`.trim();
-      const tourPackageName = bookingData.tourPackageName || "Tour";
-      const paymentPlanLabel =
-        (paymentPlanDetails?.label ||
-          paymentUpdate.paymentPlan ||
-          "Payment Plan") + (auto ? " (auto-selected, only option)" : "");
-
-      await createNotification({
-        type: "payment_plan_selected",
-        title: "Payment Plan Selected",
-        body: `${travelerName} selected ${paymentPlanLabel} for ${tourPackageName}`,
-        data: {
-          bookingId: bookingData.bookingId,
-          bookingDocumentId: bookingDocumentId,
-          travelerName,
-          tourPackageName,
-          paymentPlan: paymentPlanLabel,
-        },
-      });
-
-      console.log("✅ Notification created for payment plan selection");
-    } catch (notificationError) {
-      console.error("❌ Failed to create notification:", notificationError);
-      // Don't block the response - continue anyway
-    }
+    const writtenPlan = await writePaymentPlan(
+      bookingDocumentId,
+      bookingData,
+      paymentPlanString,
+      ctx,
+      { auto: !!auto, label: paymentPlanDetails?.label },
+    );
 
     return NextResponse.json({
       success: true,
       bookingDocumentId: bookingDocumentId,
-      paymentPlan: paymentUpdate.paymentPlan,
+      paymentPlan: writtenPlan,
       message: "Payment plan selected successfully",
     });
   } catch (err: any) {

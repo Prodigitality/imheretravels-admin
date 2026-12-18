@@ -37,7 +37,23 @@ export default function SaleHoldBanner({
   /** Per-slot prices for the chosen date, in slot order (falls back to the hold's). */
   prices?: number[] | null;
 }) {
-  const { hold, phase, msLeft } = sale;
+  const { hold, phase, expiresAtMs } = sale;
+  // The countdown's own clock: only this banner re-renders every second, not
+  // the whole form. Computed from timestamps, so a paused background tab
+  // (iOS Safari) shows the right time on return.
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (phase !== "active") return;
+    const tick = () => setNow(Date.now());
+    tick();
+    const id = window.setInterval(tick, 1000);
+    document.addEventListener("visibilitychange", tick);
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener("visibilitychange", tick);
+    };
+  }, [phase]);
+  const msLeft = Math.max(0, expiresAtMs - now);
   const [announcement, setAnnouncement] = useState("");
   const announced = useRef(new Set<string>());
   const [leaving, setLeaving] = useState(false);

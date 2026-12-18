@@ -643,6 +643,27 @@ export async function createBookingsForReservationPayment(opts: {
     }
   }
 
+  // Fixed-deposit sale: P1 on the sale's balance date is the only plan, so
+  // set it now rather than wait for step 3. A guest who pays and closes the
+  // page still gets reminders. Never fails the booking: if this doesn't run,
+  // the guest picks in the form and the hourly plan reminder still nudges.
+  if (saleTerms) {
+    try {
+      const { autoSelectSaleP1 } = await import("@/lib/payment-plan/apply-plan");
+      for (const bookingDocId of createdBookingDocIds) {
+        try {
+          if (await autoSelectSaleP1(bookingDocId)) {
+            console.log(`✅ Sale booking ${bookingDocId}: P1 set automatically`);
+          }
+        } catch (e) {
+          console.error(`⚠️ Could not auto-select P1 for sale booking ${bookingDocId}:`, e);
+        }
+      }
+    } catch (e) {
+      console.error("⚠️ Could not load plan auto-select:", e);
+    }
+  }
+
   return {
     alreadyExists: false,
     bookingDocumentIds: createdBookingDocIds,

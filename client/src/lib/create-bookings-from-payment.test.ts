@@ -14,6 +14,7 @@ const makeDocRef = (collectionPath: string, id: string): DocRef => ({
 });
 
 vi.mock("server-only", () => ({}));
+vi.mock("@/lib/notification-server", () => ({ createNotification: async () => undefined }));
 
 // Row queries evaluated against the same in-memory bookings.
 vi.mock("@/lib/booking-row-queries-server", async () => {
@@ -693,6 +694,38 @@ describe("createBookingsForReservationPayment - sale slot pricing", () => {
       expect(b.availablePaymentTerms).toBe("P1");
       expect(b.p1DueDate).toBe("Jan 22, 2027");
       expect(b.p1Amount).toBe(149.5);
+    }
+
+    // P1 is the only plan, so it is set straight away with reminders on,
+    // even if the guest never reaches step 3.
+    const stored = [...store.entries()]
+      .filter(([path]) => path.startsWith("bookings/"))
+      .map(([, data]) => data);
+    expect(stored).toHaveLength(2);
+    for (const b of stored) {
+      expect(b.paymentPlan).toBe("P1");
+      expect(b.enablePaymentReminder).toBe(true);
+      expect(b.planAutoSelected).toBe(true);
+      expect(b.p1DueDate).toBe("Jan 22, 2027");
+      expect(b.p1Amount).toBe(149.5);
+      expect(b.paidTerms).toBe(0);
+    }
+  });
+
+  it("leaves the plan to the guest on a sale without a fixed deposit", async () => {
+    seedDuoSalePayment();
+    saleMocks.convertHold.mockResolvedValue({ ok: true, hold: {} });
+
+    await createBookingsForReservationPayment({ paymentDocId: SALE_PAYMENT_ID, creationLock: "webhook" });
+
+    const stored = [...store.entries()]
+      .filter(([path]) => path.startsWith("bookings/"))
+      .map(([, data]) => data);
+    expect(stored).toHaveLength(2);
+    for (const b of stored) {
+      expect(b.paymentPlan ?? "").toBe("");
+      expect(b.enablePaymentReminder).not.toBe(true);
+      expect(b.planAutoSelected).toBeUndefined();
     }
   });
 });

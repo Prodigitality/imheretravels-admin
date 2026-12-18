@@ -126,7 +126,12 @@ export const runConfirmBookingAction = async ({
     let firstSuccessfulResult: any = null;
     for (let i = 0; i < bookingsToPlan.length; i++) {
       const bookingDocumentId = bookingsToPlan[i];
-      const personPlan = getTravelerPaymentPlan(paymentPlansToSend, i);
+      // Fixed-deposit sale: the guests haven't chosen anything (there is one
+      // plan), so they get the main booker's. Their own empty entry would
+      // otherwise fall back to Full Payment.
+      const personPlan = planEveryTraveller
+        ? paymentPlansToSend[0]
+        : getTravelerPaymentPlan(paymentPlansToSend, i);
       const paymentPlanId = getPaymentPlanId(personPlan);
 
       const response = await fetch("/api/stripe-payments/select-plan", {

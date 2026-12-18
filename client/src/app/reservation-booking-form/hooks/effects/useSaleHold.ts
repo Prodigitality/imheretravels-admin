@@ -53,7 +53,6 @@ export function useSaleHold() {
   const [holdParam, setHoldParam] = useState<string | null>(null);
   const [hold, setHold] = useState<SaleHoldView | null>(null);
   const [phase, setPhase] = useState<SaleHoldPhase>("none");
-  const [now, setNow] = useState(() => Date.now());
   const [returnPath, setReturnPath] = useState<string | null>(null);
   const offsetRef = useRef(0);
   // Set when the page gives the slots back itself, so leaving doesn't warn.
@@ -63,7 +62,6 @@ export function useSaleHold() {
     // Server clock offset, so a wrong device clock can't skew the countdown.
     offsetRef.current = Date.parse(view.serverNow) - Date.now();
     setHold(view);
-    setNow(Date.now() + offsetRef.current);
     if (view.status === "converted") setPhase("secured");
     else if (view.status === "active") setPhase("active");
     else setPhase("expired");
@@ -121,18 +119,10 @@ export function useSaleHold() {
     };
   }, [applyView]);
 
-  // Tick from timestamps, never by counting intervals: iOS Safari pauses
-  // timers in background tabs, so the time left is recomputed on return.
-  useEffect(() => {
-    if (phase !== "active") return;
-    const tick = () => setNow(Date.now() + offsetRef.current);
-    const id = window.setInterval(tick, 1000);
-    document.addEventListener("visibilitychange", tick);
-    return () => {
-      window.clearInterval(id);
-      document.removeEventListener("visibilitychange", tick);
-    };
-  }, [phase]);
+  // When the hold's displayed time runs out, on this device's clock (corrected
+  // by the server's). No per-second state here: a tick in this hook re-rendered
+  // the whole form every second; the banner keeps its own clock instead.
+  const expiresAtMs = hold ? Date.parse(hold.displayExpiresAt) - offsetRef.current : 0;
 
   // Closing, leaving or refreshing warns, in the browser's own wording. Going
   // ahead starts a short countdown on the server, which a refresh cancels when
@@ -162,11 +152,13 @@ export function useSaleHold() {
     };
   }, [phase, hold, holdParam]);
 
-  const msLeft = hold ? Date.parse(hold.displayExpiresAt) - now : 0;
-
   useEffect(() => {
     // A hold mid-payment is protected on the server; don't show it as ended.
-    if (phase === "active" && hold && !hold.paying && msLeft <= 0) {
+    if (phase !== "active" || !hold || hold.paying) return;
+    let done = false;
+    const expire = () => {
+      if (done) return;
+      done = true;
       setPhase("expired");
       // Give the slots back right away instead of after the server's grace
       // period, so the next customer can take them. (The server refuses this
@@ -180,8 +172,24 @@ export function useSaleHold() {
           keepalive: true,
         }).catch(() => {});
       }
+    };
+    // iOS Safari pauses timers in background tabs: check again on return.
+    const check = () => {
+      if (Date.now() >= expiresAtMs) expire();
+    };
+    const wait = expiresAtMs - Date.now();
+    if (wait <= 0) {
+      expire();
+      return;
     }
-  }, [phase, hold, msLeft, holdParam]);
+    const id = window.setTimeout(check, wait + 50);
+    document.addEventListener("visibilitychange", check);
+    return () => {
+      done = true;
+      window.clearTimeout(id);
+      document.removeEventListener("visibilitychange", check);
+    };
+  }, [phase, hold, expiresAtMs, holdParam]);
 
   /** Pressing Pay: locks the slots for payment. Returns false when the hold has ended. */
   const markPaying = useCallback(async (): Promise<boolean> => {
@@ -252,7 +260,8 @@ export function useSaleHold() {
     phase,
     returnPath,
     isSaleHold: phase !== "none",
-    msLeft: Math.max(0, msLeft),
+    /** When the hold ends, on this device's clock. The banner counts down to it. */
+    expiresAtMs,
     markPaying,
     clearPaying,
     markSecured,
