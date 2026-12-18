@@ -15,6 +15,7 @@ import {
   getPaymentPlanLabelFromRecord,
 } from "../../utils/reuseHydration";
 import { scheduleGuestsMountHeightSync } from "../../utils/guestUiState";
+import { formNotice } from "@/app/reservation-booking-form/utils/formNotice";
 
 type UseSessionRestoreOptions = {
   searchParams: { get: (key: string) => string | null } | null;
@@ -387,7 +388,7 @@ export const useSessionRestore = ({
                       setCompletedSteps((prev) =>
                         Array.from(new Set([...prev, 1])),
                       );
-                      alert(
+                      formNotice(
                         "Payment verification failed. The payment was not completed. Please try again.",
                       );
                       return;

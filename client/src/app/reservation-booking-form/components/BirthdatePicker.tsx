@@ -52,7 +52,7 @@ export default function BirthdatePickerModal({
   // popovers
   const [showMonthGrid, setShowMonthGrid] = React.useState(false);
   const [showYearGrid,  setShowYearGrid]  = React.useState(false);
-  const [yearBase, setYearBase] = React.useState(() => Math.floor(init.getFullYear() / 12) * 12);
+  const yearListRef = React.useRef<HTMLDivElement | null>(null);
 
   // Handle close with animation
   const handleClose = React.useCallback(() => {
@@ -106,19 +106,31 @@ export default function BirthdatePickerModal({
 
   const monthNames = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
 
-  // year grid page (12 years)
-  const visibleYears = React.useMemo(() => {
+  // every selectable year, newest first, in one scrolling list
+  const allYears = React.useMemo(() => {
     const yrs: number[] = [];
-    for (let i = 0; i < 12; i++) yrs.push(yearBase + i);
-    return yrs.filter(y => y >= minYear && y <= maxYear);
-  }, [yearBase, minYear, maxYear]);
+    for (let y = maxYear; y >= minYear; y--) yrs.push(y);
+    return yrs;
+  }, [minYear, maxYear]);
+
+  // open the year list scrolled to the year in view
+  React.useEffect(() => {
+    if (!showYearGrid) return;
+    const el = yearListRef.current?.querySelector<HTMLElement>(`[data-year="${viewYear}"]`);
+    if (el && yearListRef.current) {
+      yearListRef.current.scrollTop = el.offsetTop - yearListRef.current.clientHeight / 2 + el.clientHeight / 2;
+    }
+  }, [showYearGrid, viewYear]);
 
   // Close popovers when clicking outside
   React.useEffect(() => {
     if (!showMonthGrid && !showYearGrid) return;
     const handler = () => { setShowMonthGrid(false); setShowYearGrid(false); };
-    document.addEventListener("click", handler);
-    return () => document.removeEventListener("click", handler);
+    // Attach after the click that opened the popover has finished, or that
+    // same click (e.g. opening the picker straight onto the year list) would
+    // close it again.
+    const t = setTimeout(() => document.addEventListener("click", handler), 0);
+    return () => { clearTimeout(t); document.removeEventListener("click", handler); };
   }, [showMonthGrid, showYearGrid]);
 
   return (
@@ -128,13 +140,19 @@ export default function BirthdatePickerModal({
           ref={triggerRef}
           type="button"
           aria-label={label}
-          onClick={() => !disabled && setOpen(true)}
+          onClick={() => {
+            if (disabled) return;
+            // No date yet: start on the year list, the slowest part to reach.
+            setShowYearGrid(!value);
+            setShowMonthGrid(false);
+            setOpen(true);
+          }}
           disabled={disabled}
           className={`mt-1 block w-full px-4 py-3 rounded-md bg-input text-foreground placeholder:opacity-70 border-2 focus:outline-none text-left disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-200 hover:shadow-sm ${
             open ? 'border-crimson-red' : isValid ? 'border-green-500 pr-12 hover:border-green-500' : 'border-border hover:border-primary/50'
           } focus:border-primary focus:ring-2 focus:ring-primary/20`}
         >
-          {selectedISO ? new Date(selectedISO + "T00:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "mm/dd/yyyy"}
+          {selectedISO ? new Date(selectedISO + "T00:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "Choose date"}
         </button>
         {isValid && !open && (
           <div className="absolute right-3 top-1/2 -translate-y-1/2 mt-0.5 text-green-500">
@@ -219,7 +237,7 @@ export default function BirthdatePickerModal({
                 <div className="relative flex-1">
                   <button
                     type="button"
-                    onClick={(e) => { e.stopPropagation(); setYearBase(Math.floor(viewYear/12)*12); setShowYearGrid(v => !v); setShowMonthGrid(false); }}
+                    onClick={(e) => { e.stopPropagation(); setShowYearGrid(v => !v); setShowMonthGrid(false); }}
                     className="w-full h-11 px-4 rounded-lg bg-input border border-border flex items-center justify-between hover:bg-muted transition-all group"
                     aria-label="Select year"
                     aria-expanded={showYearGrid}
@@ -233,41 +251,20 @@ export default function BirthdatePickerModal({
                       className="absolute z-30 top-full mt-2 right-0 w-full min-w-[16rem] rounded-xl border border-border bg-card shadow-2xl p-3 animate-[slideDown_150ms_ease-out]"
                       onClick={(e) => e.stopPropagation()}
                     >
-                      <div className="flex items-center justify-between px-2 pb-3 mb-3 border-b border-border">
-                        <button
-                          type="button"
-                          onClick={() => setYearBase(y => Math.max(minYear, y - 12))}
-                          disabled={yearBase <= minYear}
-                          className="h-8 w-8 rounded-lg bg-input border border-border hover:bg-muted transition-all disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center"
-                          aria-label="Previous 12 years"
-                        >←</button>
-                        <div className="text-sm font-medium text-muted-foreground">
-                          {Math.max(minYear, yearBase)}–{Math.min(maxYear, yearBase + 11)}
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => setYearBase(y => {
-                            const newBase = y + 12;
-                            // Ensure we don't go beyond a range that would show invalid years
-                            return newBase > maxYear ? y : Math.min(Math.floor(maxYear / 12) * 12, newBase);
-                          })}
-                          disabled={yearBase + 12 > maxYear}
-                          className="h-8 w-8 rounded-lg bg-input border border-border hover:bg-muted transition-all disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center"
-                          aria-label="Next 12 years"
-                        >→</button>
-                      </div>
-
-                      <div className="grid grid-cols-3 gap-2">
-                        {visibleYears.map((y) => {
+                      <div ref={yearListRef} className="relative grid grid-cols-4 gap-2 max-h-64 overflow-y-auto overscroll-contain pr-1">
+                        {allYears.map((y) => {
                           return (
                             <button
                               key={y}
                               type="button"
+                              data-year={y}
                               onClick={() => {
                                 let m = viewMonth;
                                 if (y === maxYear && m > maxDate.getMonth()) m = maxDate.getMonth();
                                 setViewYear(y); setViewMonth(m);
                                 setShowYearGrid(false);
+                                // First pick: go straight on to the month.
+                                if (!value) setShowMonthGrid(true);
                               }}
                               className={[
                                 "h-10 rounded-lg text-sm font-medium border transition-all hover:scale-105 active:scale-95",

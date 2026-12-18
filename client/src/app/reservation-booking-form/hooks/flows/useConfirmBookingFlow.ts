@@ -1,6 +1,7 @@
 ﻿import { useCallback } from "react";
 import type { PersonPaymentPlan } from "../../utils/step3PaymentPlan";
-import { runConfirmBookingAction } from "../../actions/confirmBookingAction";
+import { BOOKING_NOT_READY_MESSAGE, runConfirmBookingAction } from "../../actions/confirmBookingAction";
+import { formNotice } from "@/app/reservation-booking-form/utils/formNotice";
 
 type PaymentPlanOption = {
   id?: string;
@@ -57,7 +58,8 @@ export const useConfirmBookingFlow = ({
       setConfirmingBooking,
       setFetchedPaymentPlanLabel,
       setBookingConfirmed,
-      onAlert: (message) => alert(message),
+      onAlert: (message) =>
+        formNotice(message, message === BOOKING_NOT_READY_MESSAGE ? "info" : "error"),
       onError: (error) => {
         console.error("âŒ Error confirming booking:", error);
       },

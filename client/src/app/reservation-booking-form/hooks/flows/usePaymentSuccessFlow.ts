@@ -1,6 +1,7 @@
 ﻿import { useCallback } from "react";
 import { SALE_CONFLICT_ERROR, runPaymentSuccessAction } from "../../actions/paymentSuccessAction";
 import { markBookingConfirmed } from "../../utils/bookingConfirmedUrl";
+import { formNotice } from "@/app/reservation-booking-form/utils/formNotice";
 
 type UsePaymentSuccessFlowOptions = {
   email: string;
@@ -38,13 +39,13 @@ export const usePaymentSuccessFlow = ({
         onConfirmed: (docId, paid) => markBookingConfirmed(docId, { ...paid, tourName }),
         onError: (error) => {
           if (error instanceof Error && error.message === SALE_CONFLICT_ERROR) {
-            alert(
+            formNotice(
               "Your held slots were no longer available, so your payment has been refunded and no booking was made. Please go back to the sale and try again.",
             );
             return;
           }
           console.error("âŒ Error in payment success handler:", error);
-          alert(
+          formNotice(
             "Payment processing encountered an error. Please refresh the page and verify your payment status.",
           );
         },

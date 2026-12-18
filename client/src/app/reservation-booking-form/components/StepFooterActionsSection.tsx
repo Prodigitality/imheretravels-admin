@@ -4,6 +4,7 @@ import React from "react";
 import BookingConfirmationDocument from "./BookingConfirmationDocument";
 import Receipt from "./Receipt";
 import { generateBookingConfirmationPDF } from "../utils/bookingConfirmationPdf";
+import { formNotice } from "@/app/reservation-booking-form/utils/formNotice";
 
 type GuestDetail = {
   email: string;
@@ -181,6 +182,41 @@ export default function StepFooterActionsSection({
       ? getStep1ValidationToastDescription(errors)
       : null;
 
+  // Reset wipes everything the guest typed, so it asks first.
+  const [confirmingReset, setConfirmingReset] = React.useState(false);
+  const resetForm = async () => {
+    setClearing(true);
+    const startH =
+      guestsWrapRef.current?.getBoundingClientRect().height ?? 0;
+    await animateHeight(startH, 0);
+    setGuestsHeight("0px");
+    setGuestsMounted(false);
+    setDateVisible(false);
+    setTimeout(() => {
+      setEmail("");
+      setFirstName("");
+      setLastName("");
+      setBirthdate("");
+      setNationality("");
+      setBookingType("Single Booking");
+      setTourPackage("");
+      setTourDate("");
+      setAdditionalGuests([]);
+      setGroupSize(3);
+      setErrors({});
+      setStep1ValidationAttempted(false);
+      setValidationToastDismissed(false);
+      setTimeout(() => setClearing(false), 10);
+
+      setTimeout(() => {
+        window.scrollTo({
+          top: 0,
+          behavior: "smooth",
+        });
+      }, ANIM_DURATION + 100);
+    }, ANIM_DURATION + 20);
+  };
+
   return (
     <>
       <div className="flex items-center justify-between mt-2">
@@ -199,44 +235,38 @@ export default function StepFooterActionsSection({
           ← Back
         </button>
       ) : step === 1 && !paymentConfirmed ? (
-        <button
-          type="button"
-          onClick={async () => {
-            setClearing(true);
-            const startH =
-              guestsWrapRef.current?.getBoundingClientRect().height ?? 0;
-            await animateHeight(startH, 0);
-            setGuestsHeight("0px");
-            setGuestsMounted(false);
-            setDateVisible(false);
-            setTimeout(() => {
-              setEmail("");
-              setFirstName("");
-              setLastName("");
-              setBirthdate("");
-              setNationality("");
-              setBookingType("Single Booking");
-              setTourPackage("");
-              setTourDate("");
-              setAdditionalGuests([]);
-              setGroupSize(3);
-              setErrors({});
-              setStep1ValidationAttempted(false);
-              setValidationToastDismissed(false);
-              setTimeout(() => setClearing(false), 10);
-
-              setTimeout(() => {
-                window.scrollTo({
-                  top: 0,
-                  behavior: "smooth",
-                });
-              }, ANIM_DURATION + 100);
-            }, ANIM_DURATION + 20);
-          }}
-          className="text-sm text-muted-foreground hover:text-foreground"
-        >
-          Reset
-        </button>
+        confirmingReset ? (
+          <div className="flex flex-col items-start gap-1 mr-3 text-sm whitespace-nowrap shrink-0" role="group" aria-label="Confirm reset">
+            <span className="text-muted-foreground">Clear all?</span>
+            <div className="flex items-center gap-4">
+            <button
+              type="button"
+              onClick={() => {
+                setConfirmingReset(false);
+                void resetForm();
+              }}
+              className="font-medium text-crimson-red hover:underline"
+            >
+              Yes
+            </button>
+            <button
+              type="button"
+              onClick={() => setConfirmingReset(false)}
+              className="text-muted-foreground hover:text-foreground"
+            >
+              No
+            </button>
+            </div>
+          </div>
+        ) : (
+          <button
+            type="button"
+            onClick={() => setConfirmingReset(true)}
+            className="text-sm text-muted-foreground hover:text-foreground"
+          >
+            Reset
+          </button>
+        )
       ) : (
         <div></div>
       )}
@@ -727,7 +757,7 @@ export default function StepFooterActionsSection({
                     pdf.save(`IHT_Reservation-Confirmation_${confirmationId}.pdf`);
                   } catch (error) {
                     console.error("Error generating PDF:", error);
-                    alert("Failed to generate PDF. Please try again.");
+                    formNotice("Failed to generate PDF. Please try again.");
                   }
                 }}
                 className="mt-4 w-full px-4 py-2 bg-primary text-white rounded hover:bg-primary/90 transition"

@@ -12,6 +12,7 @@ import type {
   RouterLike,
   StoragePort,
 } from "../types/sideEffects";
+import { formNotice } from "@/app/reservation-booking-form/utils/formNotice";
 
 const createStoragePort = (): StoragePort => ({
   getItem: (key) => sessionStorage.getItem(key),
@@ -58,7 +59,7 @@ const createNavigationPort = (router: RouterLike): NavigationPort => ({
 
 const createNotificationPort = (): NotificationPort => ({
   alert: (message) => {
-    window.alert(message);
+    formNotice(message);
   },
   warn: (...args) => {
     console.warn(...args);
