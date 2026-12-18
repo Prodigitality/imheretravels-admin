@@ -287,7 +287,7 @@ export default function SaleReport() {
               <thead>
                 <tr className="border-b text-left text-xs text-muted-foreground">
                   <th className="py-2 pr-3 font-medium">Tour</th>
-                  <th className="py-2 pr-3 font-medium">Slots</th>
+                  <th className="py-2 pr-3 font-medium" title="Red: sold · Orange: on hold · Outline: free">Slots</th>
                   <th className="py-2 pr-3 text-right font-medium">Sold</th>
                   <th className="py-2 pr-3 text-right font-medium">On hold</th>
                   <th className="py-2 pr-3 text-right font-medium">Free</th>
@@ -312,7 +312,11 @@ export default function SaleReport() {
                           <span
                             key={i}
                             className={`h-3 w-3 rounded-sm ${
-                              i < tour.sold ? "bg-crimson-red" : i < tour.sold + tour.held ? "bg-vivid-orange" : "bg-muted"
+                              i < tour.sold
+                                ? "bg-crimson-red"
+                                : i < tour.sold + tour.held
+                                  ? "bg-vivid-orange"
+                                  : "border border-muted-foreground/50 bg-muted-foreground/15"
                             }`}
                           />
                         ))}
