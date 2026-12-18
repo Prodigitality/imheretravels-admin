@@ -1104,18 +1104,19 @@ export default function StripePayment({
               const verifyData = await verifyRes.json();
               console.log("🔍 Payment intent status:", verifyData.status);
 
-              // Only reuse if payment intent is in a non-terminal state
+              // An unpaid intent is never reused from here: going back to step 1
+              // re-saves the draft (PATCH), which drops the intent from the
+              // payment doc. Paying the saved secret then charged a card with
+              // no reservation linked to it (no booking, confirm-payment 409).
+              // init-payment hands back the doc's intent when it still has
+              // one (a sale's original intent too), else starts a fresh one.
               if (
                 verifyData.status === "requires_payment_method" ||
                 verifyData.status === "requires_confirmation" ||
                 verifyData.status === "requires_action"
               ) {
-                console.log("♻️ Reusing existing payment session for", email);
-                setClientSecret(savedSecret);
-                setPaymentDocId(savedDocId);
-                setLoading(false);
-                initializingRef.current = false;
-                return;
+                console.log("🔄 Unpaid payment session found; asking the server for the current one");
+                sessionStorage.removeItem(sessionKey);
               } else if (verifyData.status === "succeeded") {
                 // Payment already succeeded - reuse the session and let mount check handle success flow
                 console.log("✅ Reusing succeeded payment session for", email);

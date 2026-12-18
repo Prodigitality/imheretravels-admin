@@ -1158,6 +1158,7 @@ const Page = () => {
                             handleSelectPaymentPlanForActiveTraveler
                           }
                           tourDate={tourDate}
+                          plansEveryTraveller={!!saleBalanceDueDate}
                         />
                       </div>
                     )}

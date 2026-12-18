@@ -37,6 +37,8 @@ type Step3PaymentPlanSelectorCardProps = {
   selectionLocked: boolean;
   onSelectPaymentPlanForActiveTraveler: (planId: string) => void;
   tourDate?: string;
+  /** Fixed-deposit sale: confirming sets this plan for every traveller. */
+  plansEveryTraveller?: boolean;
 };
 
 export default function Step3PaymentPlanSelectorCard({
@@ -50,6 +52,7 @@ export default function Step3PaymentPlanSelectorCard({
   selectionLocked,
   onSelectPaymentPlanForActiveTraveler,
   tourDate,
+  plansEveryTraveller = false,
 }: Step3PaymentPlanSelectorCardProps) {
   const reservationFeePerPerson = depositAmount / numberOfPeople;
   const remainingBalance = selectedTourPrice - reservationFeePerPerson;
@@ -299,8 +302,9 @@ export default function Step3PaymentPlanSelectorCard({
 
               {numberOfPeople > 1 && !availablePaymentTerm.isLastMinute && (
                 <p className="mt-4 text-xs sm:text-sm text-muted-foreground">
-                  {guestNames || "Your guests"} will choose their own payment
-                  plan from the booking status link in their confirmation email.
+                  {plansEveryTraveller
+                    ? `${guestNames || "Your guests"} will get the same plan, with their balance due on the same date.`
+                    : `${guestNames || "Your guests"} will choose their own payment plan from the booking status link in their confirmation email.`}
                 </p>
               )}
             </motion.div>
