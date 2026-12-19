@@ -70,8 +70,8 @@ export default function ConsentBanner() {
 
         <p className="text-sm text-foreground sm:pr-4">
           {manageMode
-            ? "Update your cookie preferences. You can accept or reject analytics cookies at any time."
-            : "We use cookies to measure traffic on this booking form and improve your experience."}{" "}
+            ? "Update your cookie preferences. You can accept or reject analytics and advertising cookies at any time."
+            : "We use cookies to measure traffic on this booking form, improve your experience and show you relevant ads."}{" "}
           Read our{" "}
           <Link href="https://www.imheretravels.com/privacy-policy" target="_blank" rel="noopener noreferrer" className="text-crimson-red underline">
             Privacy Policy
