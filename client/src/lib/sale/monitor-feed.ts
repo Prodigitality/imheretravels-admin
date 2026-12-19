@@ -45,6 +45,9 @@ const MAX_STRIPE_LOOKUPS = 10;
 export interface FeedItem {
   key: string;
   text: string;
+  /** Problem items about a Stripe payment: the worker looks it up with its
+   * read-only Stripe key and appends amount, status, card, decline/refund. */
+  stripeIntentId?: string;
 }
 
 export interface SaleFeed {
@@ -135,6 +138,7 @@ export async function buildSaleMonitorFeed(nowMs: number): Promise<SaleFeed> {
       if (nowMs - convertedMs >= BOOKINGS_DUE_MS) {
         items.push({
           key: `issue:nobooking:${h.id}`,
+          stripeIntentId: h.stripeIntentId || undefined,
           text: issueText("Paid, but no booking was created", [
             `${esc(info(h).tourName)} · ${esc(h.email)} · ${esc(h.saleName)}`,
             `Paid at ${esc(new Date(convertedMs).toISOString().slice(11, 16))} UTC, ${Math.round((nowMs - convertedMs) / 60000)} min ago.`,
@@ -219,6 +223,7 @@ export async function buildSaleMonitorFeed(nowMs: number): Promise<SaleFeed> {
     const h = asHold(d);
     items.push({
       key: `issue:conflict:${h.id}`,
+      stripeIntentId: h.stripeIntentId || undefined,
       text: issueText("Paid after the slots were taken: refunded automatically", [
         `${esc(info(h).tourName)} · ${travellerWord(info(h).partySize)} · ${esc(h.email)}`,
         `Their hold ran out and someone else got the slots before the payment landed. Check the refund in Stripe and message them.`,
@@ -253,6 +258,7 @@ export async function buildSaleMonitorFeed(nowMs: number): Promise<SaleFeed> {
       if (stripeStatus === "succeeded") {
         items.push({
           key: `issue:paid-not-booked:${h.id}`,
+          stripeIntentId: h.stripeIntentId,
           text: issueText("Stripe took the payment, but no booking was made", [
             `${esc(info(h).tourName)} · ${travellerWord(info(h).partySize)} · ${esc(h.email)} · ${esc(h.saleName)}`,
             `The payment webhook didn't complete. The slots are not marked sold.`,
@@ -265,6 +271,8 @@ export async function buildSaleMonitorFeed(nowMs: number): Promise<SaleFeed> {
     }
     items.push({
       key: `ended:${h.id}`,
+      // Pressed Pay but didn't pay: Stripe says why (declined, 3-D Secure…).
+      stripeIntentId: stage === "pressed_pay" && h.stripeIntentId ? h.stripeIntentId : undefined,
       text: endedText({ ...info(h), stage, stripeStatus, releasedReason: h.releasedReason ?? null }, await countsFor(h)),
     });
   }
