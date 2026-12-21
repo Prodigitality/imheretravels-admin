@@ -1,10 +1,11 @@
-import { onCall } from "firebase-functions/v2/https";
+import { onCall, HttpsError } from "firebase-functions/v2/https";
 import { initializeApp, getApps } from "firebase-admin/app";
 import { getFirestore } from "firebase-admin/firestore";
 import * as crypto from "crypto";
 import * as nodemailer from "nodemailer";
 import { EmailTemplateLoader } from "./email-template-loader";
 import { GmailApiService } from "./gmail-api-service";
+import { escapeHtml, verificationRecipient } from "./verification-request";
 
 // Initialize Firebase Admin if not already initialized
 if (getApps().length === 0) {
@@ -19,12 +20,20 @@ export const sendVerificationEmail = onCall(
     maxInstances: 10,
   },
   async (request) => {
-    try {
-      const { email, firstName, userId } = request.data;
+    // Only for the signed-in caller's own account, and only to the address on
+    // their Firebase Auth account: the request's email/userId are not trusted.
+    const recipient = verificationRecipient(request.auth, request.data);
+    if (!recipient.ok) {
+      throw new HttpsError(recipient.code, recipient.message);
+    }
+    const { uid: userId, email } = recipient;
 
-      if (!email || !firstName || !userId) {
-        throw new Error("Missing required fields: email, firstName, or userId");
+    try {
+      const rawFirstName = String(request.data?.firstName ?? "").trim();
+      if (!rawFirstName) {
+        throw new Error("Missing required field: firstName");
       }
+      const firstName = escapeHtml(rawFirstName);
 
       // Generate verification token
       const verificationToken = crypto.randomBytes(32).toString("hex");
@@ -61,7 +70,7 @@ export const sendVerificationEmail = onCall(
         subject: "Verify Your Email - ImHere Travels",
         html: htmlContent,
         text: `
-          Hello ${firstName}! 👋
+          Hello ${rawFirstName}! 👋
           
           You have been selected to become an administrator for ImHere Travels. 
           To complete your admin account setup and gain access to the management dashboard, please verify your email address.
