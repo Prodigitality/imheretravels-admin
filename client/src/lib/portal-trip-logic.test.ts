@@ -1,5 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { completionOf, dueDate, guestLinkState, issuerLabel, reminderLabel, staffFields } from "./portal-trip-logic";
+import {
+  completionOf,
+  countryName,
+  dueDate,
+  editDraft,
+  fieldProblem,
+  guestLinkState,
+  isEditableKey,
+  issuerLabel,
+  reminderLabel,
+  staffFields,
+  submitProblem,
+  tripEditable,
+} from "./portal-trip-logic";
 
 describe("dueDate", () => {
   it("is 30 days before departure, like the portal", () => {
@@ -71,5 +84,47 @@ describe("labels", () => {
     expect(reminderLabel("overdue")).toBe("After the deadline");
     expect(completionOf("ready")).toBe("ready");
     expect(completionOf("weird")).toBe("not_started");
+  });
+});
+
+describe("staff editing", () => {
+  it("keeps staff-entered values tagged, with the raw value for editing", () => {
+    const rows = staffFields({ nationality: { value: "GB", source: "staff", confirmedAt: { seconds: 1 } } });
+    expect(rows.find((r) => r.key === "nationality")).toMatchObject({ value: "United Kingdom", raw: "GB", source: "staff", confirmed: true });
+    expect(rows.find((r) => r.key === "legalName")!.raw).toBeNull();
+    expect(countryName("ZZZ")).toBe("ZZZ");
+  });
+
+  it("follows the portal's edit rule", () => {
+    const today = "2027-01-10";
+    expect(tripEditable("Confirmed", "2027-01-05", "2027-01-10", today)).toBe(true);
+    expect(tripEditable("Confirmed", "2027-01-01", "2027-01-09", today)).toBe(false);
+    expect(tripEditable("Confirmed", "2027-01-09", null, today)).toBe(false);
+    expect(tripEditable("Cancelled", "2027-03-01", null, today)).toBe(false);
+    expect(tripEditable(undefined, null, null, today)).toBe(true);
+  });
+
+  it("builds complete drafts in the portal's shapes", () => {
+    expect(editDraft("legalName", null)).toEqual({ key: "legalName", value: "" });
+    expect(editDraft("insuranceWaiver", true)).toEqual({ key: "insuranceWaiver", value: true });
+    expect(editDraft("emergencyContact", { name: "Sam" })).toEqual({ key: "emergencyContact", value: { name: "Sam", phone: "" } });
+    expect(editDraft("flight", { status: "odd", airline: "PAL" })).toEqual({
+      key: "flight",
+      value: { status: "", airline: "PAL", flightNumber: "", date: "", time: "", airport: "" },
+    });
+    expect(isEditableKey("flight")).toBe(true);
+    expect(isEditableKey("passport")).toBe(false);
+  });
+
+  it("explains refusals", () => {
+    expect(fieldProblem("whatsApp")).toMatch(/country code/);
+    expect(fieldProblem("legalName")).toMatch(/didn't accept/);
+    expect(submitProblem({ missing: ["passport", "flight"], errors: { flight: "Tell us whether you've booked your flight yet." } })).toBe(
+      "Can't submit yet. Still needed: passport copy, arrival flight.",
+    );
+    expect(submitProblem({ missing: [], errors: { dateOfBirth: "Travellers must be 18 or over" } })).toBe(
+      "Can't submit yet. Travellers must be 18 or over.",
+    );
+    expect(submitProblem(null)).toMatch(/missing/);
   });
 });

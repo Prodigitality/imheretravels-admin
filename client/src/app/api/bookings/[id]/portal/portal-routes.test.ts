@@ -33,11 +33,21 @@ vi.mock("@/lib/firebase-admin-db", () => {
 });
 
 const portalGuestLink = vi.fn();
-vi.mock("@/lib/portal-internal", () => ({ portalGuestLink: (...a: unknown[]) => portalGuestLink(...a) }));
+const portalSaveField = vi.fn();
+const portalSubmitRequirements = vi.fn();
+const portalUploadPassport = vi.fn();
+vi.mock("@/lib/portal-internal", () => ({
+  portalGuestLink: (...a: unknown[]) => portalGuestLink(...a),
+  portalSaveField: (...a: unknown[]) => portalSaveField(...a),
+  portalSubmitRequirements: (...a: unknown[]) => portalSubmitRequirements(...a),
+  portalUploadPassport: (...a: unknown[]) => portalUploadPassport(...a),
+}));
 
 import { GET } from "./route";
 import { POST } from "./passport/route";
 import { POST as GUEST_LINK } from "./guest-link/route";
+import { POST as REQUIREMENTS } from "./requirements/route";
+import { POST as UPLOAD } from "./passport-upload/route";
 
 const ctx = (id: string) => ({ params: Promise.resolve({ id }) });
 const req = (method: string) => new NextRequest("http://localhost/api/bookings/b1/portal", { method, headers: { authorization: "Bearer t" } });
@@ -120,5 +130,46 @@ describe("portal staff routes", () => {
 
     portalGuestLink.mockResolvedValue({ ok: false, status: 409, error: "closed" });
     expect((await GUEST_LINK(jsonReq({ action: "revoke" }), ctx("b1"))).status).toBe(409);
+  });
+
+  it("requirements: staff only, known fields only, saved under the session's staff id", async () => {
+    requireStaff.mockResolvedValue({ ok: false, status: 403, error: "Your account has read-only access" });
+    expect((await REQUIREMENTS(jsonReq({ action: "submit" }), ctx("b1"))).status).toBe(403);
+    expect(portalSubmitRequirements).not.toHaveBeenCalled();
+
+    requireStaff.mockResolvedValue({ ok: true, uid: "staff-1", role: "agent" });
+    expect((await REQUIREMENTS(jsonReq({ action: "save", field: { key: "userId", value: "x" } }), ctx("b1"))).status).toBe(400);
+    expect((await REQUIREMENTS(jsonReq({ action: "save", field: { key: "dietary" } }), ctx("b1"))).status).toBe(400);
+    expect(portalSaveField).not.toHaveBeenCalled();
+
+    portalSaveField.mockResolvedValue({ ok: true, completion: "in_progress" });
+    const res = await REQUIREMENTS(jsonReq({ action: "save", staffId: "x", field: { key: "dietary", value: "Vegan" } }), ctx("b1"));
+    expect(await res.json()).toEqual({ success: true, completion: "in_progress" });
+    expect(portalSaveField).toHaveBeenCalledWith("b1", "staff-1", "dietary", "Vegan");
+
+    portalSubmitRequirements.mockResolvedValue({ ok: false, status: 422, error: "Can't submit yet." });
+    const sub = await REQUIREMENTS(jsonReq({ action: "submit" }), ctx("b1"));
+    expect(sub.status).toBe(422);
+    expect(portalSubmitRequirements).toHaveBeenCalledWith("b1", "staff-1");
+  });
+
+  it("passport upload: staff only, a file under 4 MB, forwarded with the staff id", async () => {
+    const upload = (file?: Blob) => {
+      const form = new FormData();
+      if (file) form.set("file", file, "scan.jpg");
+      return new NextRequest("http://localhost/api/bookings/b1/portal/passport-upload", { method: "POST", headers: { authorization: "Bearer t" }, body: form });
+    };
+    requireStaff.mockResolvedValue({ ok: false, status: 403, error: "Your account has read-only access" });
+    expect((await UPLOAD(upload(new Blob(["x"])), ctx("b1"))).status).toBe(403);
+
+    requireStaff.mockResolvedValue({ ok: true, uid: "staff-1", role: "admin" });
+    expect((await UPLOAD(upload(), ctx("b1"))).status).toBe(400);
+    expect((await UPLOAD(upload(new Blob([new Uint8Array(4 * 1024 * 1024 + 1)])), ctx("b1"))).status).toBe(413);
+    expect(portalUploadPassport).not.toHaveBeenCalled();
+
+    portalUploadPassport.mockResolvedValue({ ok: true, completion: "ready" });
+    const res = await UPLOAD(upload(new Blob([new Uint8Array([0xff, 0xd8, 0xff])], { type: "image/jpeg" })), ctx("b1"));
+    expect(res.status).toBe(200);
+    expect(portalUploadPassport).toHaveBeenCalledWith("b1", "staff-1", expect.any(Blob));
   });
 });

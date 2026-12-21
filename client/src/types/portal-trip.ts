@@ -10,8 +10,10 @@ export type PortalField = {
   label: string;
   /** Display text; "" when not given. */
   value: string;
-  /** Who supplied it: typed for this trip, or carried over from their profile. */
-  source: "customer" | "travel_profile" | "profile" | "booking";
+  /** The stored value, for staff editing (slice 5f); null when not given. */
+  raw: unknown;
+  /** Who supplied it: typed for this trip, carried over from their profile, or entered by staff. */
+  source: "customer" | "travel_profile" | "profile" | "booking" | "staff";
   /** A carried-over value counts only once the traveller confirmed it. */
   confirmed: boolean;
 };
@@ -33,6 +35,8 @@ export type PortalGuestLink = {
 
 export type PortalTrip = {
   linkedToAccount: boolean;
+  /** Staff can edit until the trip ends, unless it is cancelled (the portal's own rule). */
+  editable: boolean;
   completion: PortalCompletion;
   submittedAt: string | null;
   updatedAt: string | null;

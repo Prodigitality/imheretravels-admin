@@ -3,7 +3,7 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { FieldValue, type Timestamp } from "firebase-admin/firestore";
 import { adminBucket, adminDb } from "@/lib/firebase-admin-db";
-import { completionOf, dueDate, guestLinkState, issuerLabel, staffFields } from "@/lib/portal-trip-logic";
+import { completionOf, dueDate, guestLinkState, issuerLabel, staffFields, tripEditable } from "@/lib/portal-trip-logic";
 import type { PortalPassport, PortalTrip } from "@/types/portal-trip";
 
 /**
@@ -93,6 +93,12 @@ export async function getPortalTrip(bookingId: string, now = new Date()): Promis
 
   return {
     linkedToAccount: guard.exists && guard.get("status") === "active",
+    editable: tripEditable(
+      booking.get("bookingStatus"),
+      tourIso(booking.get("tourDate")),
+      tourIso(booking.get("returnDate")),
+      now.toISOString().slice(0, 10),
+    ),
     completion: completionOf(reqs.get("completionState")),
     submittedAt: iso(reqs.get("submittedAt")),
     updatedAt: iso(reqs.get("updatedAt")),

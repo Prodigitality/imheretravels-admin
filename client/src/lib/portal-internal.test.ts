@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
-import { portalGuestLink } from "./portal-internal";
+import { portalGuestLink, portalSaveField, portalSubmitRequirements, portalUploadPassport } from "./portal-internal";
 
 const fetchMock = vi.fn();
 beforeEach(() => {
@@ -46,5 +46,40 @@ describe("portalGuestLink", () => {
   it("reads a revoke count", async () => {
     fetchMock.mockResolvedValue(reply(200, { revoked: 1 }));
     expect(await portalGuestLink("revoke", "b1", "s")).toEqual({ ok: true, revoked: 1 });
+  });
+});
+
+describe("staff editing calls", () => {
+  it("saves one field and reads the completion back", async () => {
+    fetchMock.mockResolvedValue(reply(200, { completion: "in_progress", submitted: false }));
+    expect(await portalSaveField("b1", "staff-1", "dietary", "Vegan")).toEqual({ ok: true, completion: "in_progress" });
+    const [url, init] = fetchMock.mock.calls[0]!;
+    expect(String(url)).toBe("https://portal.example/account/api/internal/trip-requirements");
+    expect(JSON.parse(init.body)).toEqual({ action: "save", bookingId: "b1", staffId: "staff-1", field: { key: "dietary", value: "Vegan" } });
+  });
+
+  it("says which value was refused, what's missing on submit, and when the trip is closed", async () => {
+    fetchMock.mockResolvedValue(reply(400, { error: "invalid_value", detail: { field: "whatsApp" } }));
+    expect(await portalSaveField("b1", "s", "whatsApp", "123")).toMatchObject({ ok: false, status: 400, error: expect.stringMatching(/country code/) });
+    fetchMock.mockResolvedValue(reply(422, { error: "incomplete", detail: { missing: ["passport"], errors: {} } }));
+    expect(await portalSubmitRequirements("b1", "s")).toMatchObject({ ok: false, status: 422, error: expect.stringMatching(/passport copy/) });
+    fetchMock.mockResolvedValue(reply(409, { error: "read_only" }));
+    expect(await portalSaveField("b1", "s", "dietary", "x")).toMatchObject({ ok: false, status: 409, error: expect.stringMatching(/can't be changed/) });
+    fetchMock.mockResolvedValue(reply(429, { error: "rate_limited" }));
+    expect(await portalSaveField("b1", "s", "dietary", "x")).toMatchObject({ ok: false, status: 429 });
+  });
+
+  it("uploads a passport as multipart with the staff id", async () => {
+    fetchMock.mockResolvedValue(reply(200, { completion: "ready" }));
+    expect(await portalUploadPassport("b1", "staff-1", new Blob(["x"], { type: "image/jpeg" }))).toEqual({ ok: true, completion: "ready" });
+    const [url, init] = fetchMock.mock.calls[0]!;
+    expect(String(url)).toBe("https://portal.example/account/api/internal/trip-requirements/passport");
+    expect(init.headers["content-type"]).toBeUndefined();
+    const form = init.body as FormData;
+    expect(form.get("bookingId")).toBe("b1");
+    expect(form.get("staffId")).toBe("staff-1");
+    expect(form.get("file")).toBeInstanceOf(Blob);
+    fetchMock.mockResolvedValue(reply(415, { error: "bad_type" }));
+    expect(await portalUploadPassport("b1", "s", new Blob(["x"]))).toMatchObject({ ok: false, error: "Use a JPG, PNG or PDF" });
   });
 });
