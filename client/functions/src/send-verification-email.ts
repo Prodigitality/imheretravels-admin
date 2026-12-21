@@ -1,10 +1,15 @@
-import { onCall } from "firebase-functions/v2/https";
+import { onCall, HttpsError } from "firebase-functions/v2/https";
 import { initializeApp, getApps } from "firebase-admin/app";
 import { getFirestore } from "firebase-admin/firestore";
 import * as crypto from "crypto";
 import * as nodemailer from "nodemailer";
 import { EmailTemplateLoader } from "./email-template-loader";
 import { GmailApiService } from "./gmail-api-service";
+import {
+  escapeHtml,
+  resendWaitSeconds,
+  verificationRecipient,
+} from "./verification-request";
 
 // Initialize Firebase Admin if not already initialized
 if (getApps().length === 0) {
@@ -19,26 +24,49 @@ export const sendVerificationEmail = onCall(
     maxInstances: 10,
   },
   async (request) => {
-    try {
-      const { email, firstName, userId } = request.data;
+    // Only for the signed-in caller's own account, and only to the address on
+    // their Firebase Auth account: the request's email/userId are not trusted.
+    const recipient = verificationRecipient(request.auth, request.data);
+    if (!recipient.ok) {
+      throw new HttpsError(recipient.code, recipient.message);
+    }
+    const { uid: userId, email } = recipient;
 
-      if (!email || !firstName || !userId) {
-        throw new Error("Missing required fields: email, firstName, or userId");
+    try {
+      const rawFirstName = String(request.data?.firstName ?? "").trim();
+      if (!rawFirstName) {
+        throw new Error("Missing required field: firstName");
       }
+      const firstName = escapeHtml(rawFirstName);
 
       // Generate verification token
       const verificationToken = crypto.randomBytes(32).toString("hex");
       const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000); // 24 hours
 
-      // Store verification token in Firestore
+      // Store verification token in Firestore, unless the last one went out
+      // under a minute ago. Checked and written in one transaction so two
+      // calls at once can't both get through.
       const verificationRef = db.collection("emails").doc(userId);
-      await verificationRef.set({
-        email,
-        verificationToken,
-        expiresAt,
-        type: "email_verification",
-        createdAt: new Date(),
-        isUsed: false,
+      await db.runTransaction(async (tx) => {
+        const previous = (await tx.get(verificationRef)).data();
+        const wait = resendWaitSeconds(
+          previous?.createdAt?.toMillis?.(),
+          Date.now(),
+        );
+        if (wait > 0) {
+          throw new HttpsError(
+            "resource-exhausted",
+            `Please wait ${wait} seconds before requesting another verification email.`,
+          );
+        }
+        tx.set(verificationRef, {
+          email,
+          verificationToken,
+          expiresAt,
+          type: "email_verification",
+          createdAt: new Date(),
+          isUsed: false,
+        });
       });
 
       // Create verification link
@@ -61,7 +89,7 @@ export const sendVerificationEmail = onCall(
         subject: "Verify Your Email - ImHere Travels",
         html: htmlContent,
         text: `
-          Hello ${firstName}! 👋
+          Hello ${rawFirstName}! 👋
           
           You have been selected to become an administrator for ImHere Travels. 
           To complete your admin account setup and gain access to the management dashboard, please verify your email address.
