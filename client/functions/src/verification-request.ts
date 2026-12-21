@@ -35,6 +35,25 @@ export function verificationRecipient(
   return { ok: true, uid: auth.uid, email };
 }
 
+/** Minimum gap between two verification emails to the same account. */
+export const RESEND_COOLDOWN_MS = 60_000;
+
+/**
+ * Seconds the caller must still wait before another verification email, or 0.
+ * `lastSentAtMs` is when the previous token was issued (emails/{uid}.createdAt);
+ * none means this is the first. A timestamp in the future (clock skew) never
+ * makes the wait longer than one cooldown.
+ */
+export function resendWaitSeconds(
+  lastSentAtMs: number | null | undefined,
+  nowMs: number,
+  cooldownMs: number = RESEND_COOLDOWN_MS,
+): number {
+  if (lastSentAtMs == null || !Number.isFinite(lastSentAtMs)) return 0;
+  const left = Math.min(lastSentAtMs + cooldownMs - nowMs, cooldownMs);
+  return left > 0 ? Math.ceil(left / 1000) : 0;
+}
+
 /** For caller-supplied text dropped into an HTML email template. */
 export function escapeHtml(value: string): string {
   return value
