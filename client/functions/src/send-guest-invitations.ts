@@ -1,5 +1,6 @@
 ﻿import { onCall, HttpsError } from "firebase-functions/v2/https";
 import { getFirestore, Timestamp } from "firebase-admin/firestore";
+import { staffAccessDenial } from "./staff-access";
 import { logger } from "firebase-functions";
 import GmailApiService from "./gmail-api-service";
 import EmailTemplateService from "./email-template-service";
@@ -101,6 +102,17 @@ export const sendGuestInvitationEmails = onCall(
   },
   async (request) => {
     try {
+      // Staff only: without this anyone with a guestInvitations doc id could
+      // send the email (from Bella, with the BCC list) and mark it sent.
+      const uid = request.auth?.uid;
+      const caller = uid
+        ? (await db.collection("users").doc(uid).get()).data()
+        : undefined;
+      const denial = staffAccessDenial(uid, caller);
+      if (denial) {
+        throw new HttpsError(denial.code, denial.message);
+      }
+
       const { guestInvitationId } = request.data;
 
       if (!guestInvitationId) {
