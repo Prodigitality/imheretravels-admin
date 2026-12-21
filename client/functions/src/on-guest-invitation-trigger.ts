@@ -5,6 +5,7 @@ import { logger } from "firebase-functions";
 import GmailApiService from "./gmail-api-service";
 import EmailTemplateService from "./email-template-service";
 import * as dotenv from "dotenv";
+import { invitationLink } from "./guest-invitation-link";
 
 // Load environment variables from .env
 dotenv.config();
@@ -15,8 +16,6 @@ if (getApps().length === 0) {
 }
 const db = getFirestore();
 
-const FORM_LINK =
-  "https://docs.google.com/forms/d/e/1FAIpQLSdwCccoJRIcxpBQYxjs1fZPpqsMpzXDFyQfLdIKr3g-lPvwEg/viewform";
 
 /**
  * Get BCC list from bcc-users collection
@@ -136,9 +135,10 @@ export const onGuestInvitationTrigger = onDocumentUpdated(
         .collection("config")
         .doc("guest-invitation")
         .get();
+      const guestInvitationConfig = guestInvitationConfigDoc.data();
       const automaticSends =
         guestInvitationConfigDoc.exists &&
-        guestInvitationConfigDoc.data()?.automaticSends === true;
+        guestInvitationConfig?.automaticSends === true;
 
       logger.info(`Automatic sends: ${automaticSends}`);
 
@@ -174,11 +174,21 @@ export const onGuestInvitationTrigger = onDocumentUpdated(
       if (automaticSends) {
         // Generate and send email, then set status to "sent"
         try {
+          // The Google Form, or a personal portal link from the cutover date on
+          // (guest-invitation-link). A portal failure lands in the catch below:
+          // the invitation stays "created" for staff to resend, never the Form.
+          const { link, via } = await invitationLink(
+            afterData,
+            bookingId,
+            guestInvitationConfig,
+            "guest-invitation",
+          );
+          guestInvitationData.linkVia = via;
           const templateVariables = {
             fullName: guestInvitationData.recipientName,
             tourPackage: guestInvitationData.tourPackageName,
             bookingId: guestInvitationData.bookingId,
-            formLink: FORM_LINK,
+            formLink: link,
           };
 
           const emailHtml =

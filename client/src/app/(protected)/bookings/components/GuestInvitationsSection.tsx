@@ -79,6 +79,9 @@ export default function GuestInvitationsSection() {
   // Automatic sends config
   const [automaticSends, setAutomaticSends] = useState(false);
   const [configDescription, setConfigDescription] = useState("");
+  // Customer-portal cutover (functions/src/guest-invitation-link.ts). Read-only
+  // here on purpose: it is set once, at portal launch, not toggled by staff.
+  const [portalFromTourDate, setPortalFromTourDate] = useState<string | null>(null);
   const [updatingConfig, setUpdatingConfig] = useState(false);
 
   // Mark as sent dialog
@@ -113,6 +116,12 @@ export default function GuestInvitationsSection() {
           const data = configDoc.data();
           setAutomaticSends(data?.automaticSends || false);
           setConfigDescription(data?.description || "");
+          setPortalFromTourDate(
+            typeof data?.portalFromTourDate === "string" &&
+              /^\d{4}-\d{2}-\d{2}$/.test(data.portalFromTourDate)
+              ? data.portalFromTourDate
+              : null,
+          );
         }
       } catch (error) {
         console.error("Error loading guest invitation config:", error);
@@ -378,6 +387,21 @@ export default function GuestInvitationsSection() {
           </p>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
+          <p
+            className="text-xs text-muted-foreground max-w-xs"
+            data-testid="gi-link-mode"
+          >
+            {portalFromTourDate
+              ? `Link in the email: customer portal for tours departing from ${new Date(
+                  `${portalFromTourDate}T00:00:00Z`,
+                ).toLocaleDateString("en-GB", {
+                  day: "numeric",
+                  month: "short",
+                  year: "numeric",
+                  timeZone: "UTC",
+                })}; Google Form for earlier tours.`
+              : "Link in the email: Google Form (customer portal not switched on)."}
+          </p>
           <TooltipProvider>
             <div className="flex items-center gap-3 bg-muted/50 px-4 py-3 rounded-lg border border-border">
               <div className="flex items-center gap-2">
