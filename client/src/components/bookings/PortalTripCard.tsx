@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ExternalLink, FileCheck2, Link2, Loader2, ShieldCheck } from "lucide-react";
+import { Copy, ExternalLink, FileCheck2, Link2, Loader2, ShieldCheck } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -40,10 +40,16 @@ export default function PortalTripCard({ bookingId }: { bookingId: string }) {
   const [passportError, setPassportError] = useState<string | null>(null);
   // Viewers (read-only role) get 403: no card at all (05 L4: admin and ops only).
   const [hidden, setHidden] = useState(false);
+  const [reload, setReload] = useState(0);
+  const [linkBusy, setLinkBusy] = useState<"issue" | "revoke" | null>(null);
+  const [linkError, setLinkError] = useState<string | null>(null);
+  const [confirmRevoke, setConfirmRevoke] = useState(false);
+  /** A new link, shown once: the portal keeps only its hash. */
+  const [newLink, setNewLink] = useState<{ url: string; expiresAt: string } | null>(null);
+  const [copied, setCopied] = useState(false);
 
   useEffect(() => {
     let live = true;
-    setData(null);
     setError(null);
     staffFetch(`/api/bookings/${encodeURIComponent(bookingId)}/portal`)
       .then(async (res) => {
@@ -57,7 +63,45 @@ export default function PortalTripCard({ bookingId }: { bookingId: string }) {
     return () => {
       live = false;
     };
+  }, [bookingId, reload]);
+
+  // A different booking starts clean.
+  useEffect(() => {
+    setData(null);
+    setNewLink(null);
+    setLinkError(null);
+    setConfirmRevoke(false);
   }, [bookingId]);
+
+  async function guestLink(action: "issue" | "revoke") {
+    setLinkBusy(action);
+    setLinkError(null);
+    setCopied(false);
+    try {
+      const res = await staffFetch(`/api/bookings/${encodeURIComponent(bookingId)}/portal/guest-link`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ action }),
+      });
+      const body = await res.json().catch(() => null);
+      if (!res.ok || !body?.success) throw new Error(body?.error ?? "The portal refused the request");
+      setNewLink(action === "issue" ? { url: body.url, expiresAt: body.expiresAt } : null);
+      setConfirmRevoke(false);
+      setReload((n) => n + 1);
+    } catch (e) {
+      setLinkError(e instanceof Error ? e.message : "The portal refused the request");
+    } finally {
+      setLinkBusy(null);
+    }
+  }
+
+  async function copyLink() {
+    if (!newLink) return;
+    await navigator.clipboard.writeText(newLink.url).then(
+      () => setCopied(true),
+      () => setLinkError("Couldn't copy: select the link and copy it by hand"),
+    );
+  }
 
   async function viewPassport() {
     setOpening(true);
@@ -150,7 +194,7 @@ export default function PortalTripCard({ bookingId }: { bookingId: string }) {
 
             <div className="flex items-start gap-2">
               <Link2 className="mt-0.5 h-4 w-4 text-crimson-red" />
-              <div>
+              <div className="min-w-0 flex-1 space-y-2">
                 <p className="font-semibold">Guest link</p>
                 <p className="text-muted-foreground">
                   {!data.guestLink && (data.linkedToAccount ? "None needed: they use their portal account." : "None issued.")}
@@ -162,6 +206,52 @@ export default function PortalTripCard({ bookingId }: { bookingId: string }) {
                     </>
                   )}
                 </p>
+
+                {newLink && (
+                  <div className="space-y-2 rounded-md border border-amber-300 bg-amber-50 p-3 text-amber-950">
+                    <p className="font-semibold">New link, shown only now</p>
+                    <p className="break-all font-mono text-xs" data-testid="new-guest-link">
+                      {newLink.url}
+                    </p>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Button size="sm" variant="outline" onClick={copyLink}>
+                        <Copy className="mr-1 h-4 w-4" />
+                        {copied ? "Copied" : "Copy link"}
+                      </Button>
+                      <span className="text-xs">
+                        Works until {fmt(newLink.expiresAt)}. Send it only to this traveller: it opens their own details without a sign-in.
+                      </span>
+                    </div>
+                  </div>
+                )}
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button size="sm" variant="outline" disabled={linkBusy !== null} onClick={() => guestLink("issue")}>
+                    {linkBusy === "issue" && <Loader2 className="mr-1 h-4 w-4 animate-spin" />}
+                    {data.guestLink?.state === "live" ? "Replace link" : "Create link"}
+                  </Button>
+                  {data.guestLink?.state === "live" &&
+                    (confirmRevoke ? (
+                      <>
+                        <span className="text-xs">End this link now? The traveller won&apos;t be able to open it.</span>
+                        <Button size="sm" variant="destructive" disabled={linkBusy !== null} onClick={() => guestLink("revoke")}>
+                          {linkBusy === "revoke" && <Loader2 className="mr-1 h-4 w-4 animate-spin" />}
+                          End link
+                        </Button>
+                        <Button size="sm" variant="ghost" disabled={linkBusy !== null} onClick={() => setConfirmRevoke(false)}>
+                          Keep it
+                        </Button>
+                      </>
+                    ) : (
+                      <Button size="sm" variant="ghost" disabled={linkBusy !== null} onClick={() => setConfirmRevoke(true)}>
+                        Revoke
+                      </Button>
+                    ))}
+                </div>
+                {data.guestLink?.state === "live" && !newLink && (
+                  <p className="text-xs text-muted-foreground">Replacing ends the current link; the traveller keeps what they already entered.</p>
+                )}
+                {linkError && <p className="text-red-700">{linkError}</p>}
               </div>
             </div>
 

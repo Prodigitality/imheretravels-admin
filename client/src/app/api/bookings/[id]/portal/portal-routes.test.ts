@@ -32,11 +32,21 @@ vi.mock("@/lib/firebase-admin-db", () => {
   };
 });
 
+const portalGuestLink = vi.fn();
+vi.mock("@/lib/portal-internal", () => ({ portalGuestLink: (...a: unknown[]) => portalGuestLink(...a) }));
+
 import { GET } from "./route";
 import { POST } from "./passport/route";
+import { POST as GUEST_LINK } from "./guest-link/route";
 
 const ctx = (id: string) => ({ params: Promise.resolve({ id }) });
 const req = (method: string) => new NextRequest("http://localhost/api/bookings/b1/portal", { method, headers: { authorization: "Bearer t" } });
+const jsonReq = (body: unknown) =>
+  new NextRequest("http://localhost/api/bookings/b1/portal/guest-link", {
+    method: "POST",
+    headers: { authorization: "Bearer t", "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
 const doc = (path: string) => ({ id: "d1", get: (k: string) => (k === "storageObjectPath" ? path : undefined) });
 
 beforeEach(() => {
@@ -91,5 +101,24 @@ describe("portal staff routes", () => {
   it("rejects malformed ids", async () => {
     requireStaff.mockResolvedValue({ ok: true, uid: "staff-1", role: "admin" });
     expect((await POST(req("POST"), ctx("../x"))).status).toBe(400);
+  });
+
+  it("guest links: staff only, valid action, and the portal hears who did it", async () => {
+    requireStaff.mockResolvedValue({ ok: false, status: 403, error: "Your account has read-only access" });
+    expect((await GUEST_LINK(jsonReq({ action: "issue" }), ctx("b1"))).status).toBe(403);
+    expect(portalGuestLink).not.toHaveBeenCalled();
+
+    requireStaff.mockResolvedValue({ ok: true, uid: "staff-1", role: "agent" });
+    expect((await GUEST_LINK(jsonReq({ action: "delete-everything" }), ctx("b1"))).status).toBe(400);
+    expect(portalGuestLink).not.toHaveBeenCalled();
+
+    portalGuestLink.mockResolvedValue({ ok: true, url: "https://portal/account/guest/abc", expiresAt: "2027-02-08T23:59:59.000Z" });
+    const res = await GUEST_LINK(jsonReq({ action: "issue", staffId: "someone-else" }), ctx("b1"));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ success: true, url: "https://portal/account/guest/abc" });
+    expect(portalGuestLink).toHaveBeenCalledWith("issue", "b1", "staff-1"); // never the body's staffId
+
+    portalGuestLink.mockResolvedValue({ ok: false, status: 409, error: "closed" });
+    expect((await GUEST_LINK(jsonReq({ action: "revoke" }), ctx("b1"))).status).toBe(409);
   });
 });
