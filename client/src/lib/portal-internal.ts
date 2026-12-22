@@ -99,3 +99,22 @@ export async function portalUploadPassport(bookingId: string, staffId: string, f
   if (r.ok) return completion(r.body);
   return { ok: false, status: r.status, error: r.error };
 }
+
+export type UnsubscribeCall =
+  | { ok: true; suppressed: "added" | "already"; account: "withdrawn" | "already_no" | "none" }
+  | { ok: false; status: number; error: string };
+
+/**
+ * Someone used the unsubscribe link in an abandoned-booking follow-up. The
+ * portal adds the address to the shared suppression list and withdraws a
+ * portal account's marketing consent, so its preference centre agrees.
+ */
+export async function portalRecordUnsubscribe(email: string): Promise<UnsubscribeCall> {
+  const r = await callPortal("/account/api/internal/marketing-unsubscribe", JSON.stringify({ email, source: "admin_follow_up" }));
+  if (!r.ok) return { ok: false, status: r.status, error: r.error };
+  const { suppressed, account } = r.body;
+  if ((suppressed !== "added" && suppressed !== "already") || (account !== "withdrawn" && account !== "already_no" && account !== "none")) {
+    return { ok: false, status: 502, error: "The portal sent an unexpected reply" };
+  }
+  return { ok: true, suppressed, account };
+}

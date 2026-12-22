@@ -10,6 +10,7 @@ import {
   updateDoc,
   serverTimestamp,
 } from "@/lib/server-firestore";
+import { propagateUnsubscribe } from "@/lib/marketing-suppression";
 
 /**
  * Public unsubscribe endpoint for marketing/follow-up emails.
@@ -21,9 +22,25 @@ import {
  *
  * Unknown tokens still return a success-shaped response so the endpoint
  * cannot be used to probe list membership.
+ *
+ * A matched token also goes on the shared suppression list (and withdraws a
+ * customer-portal account's marketing consent), so every IHT sender stops.
  */
 
 async function unsubscribeByToken(token: string): Promise<boolean> {
+  const email = await flipContact(token);
+  if (!email) return false;
+  try {
+    await propagateUnsubscribe(email);
+  } catch (error) {
+    // The contact is unsubscribed either way; the shared list catches up on the next click.
+    console.error("Unsubscribe: shared suppression failed", error);
+  }
+  return true;
+}
+
+/** Marks the contact unsubscribed; its email, or null for an unknown token. */
+async function flipContact(token: string): Promise<string | null> {
   const contactQuery = query(
     collection(db, "marketingContacts"),
     where("unsubscribeToken", "==", token),
@@ -33,7 +50,7 @@ async function unsubscribeByToken(token: string): Promise<boolean> {
 
   if (snapshot.empty) {
     console.warn("Unsubscribe: unknown token");
-    return false;
+    return null;
   }
 
   const contactDoc = snapshot.docs[0];
@@ -45,7 +62,8 @@ async function unsubscribeByToken(token: string): Promise<boolean> {
     });
   }
 
-  return true;
+  const email = contactDoc.data().email;
+  return typeof email === "string" && email ? email : contactDoc.id;
 }
 
 async function extractToken(req: NextRequest): Promise<string> {

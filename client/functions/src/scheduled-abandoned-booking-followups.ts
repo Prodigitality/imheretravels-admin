@@ -16,6 +16,7 @@ import {
   normalizeEmail,
   upsertMarketingContact,
   markContactFollowUpSent,
+  isMarketingSuppressed,
 } from "./marketing-contacts";
 import * as dotenv from "dotenv";
 
@@ -721,6 +722,14 @@ export const sendAbandonedBookingFollowUps = onSchedule(
           if (contact.status === "unsubscribed") {
             logger.info(`⏭️ ${fresh.id}: contact unsubscribed (${email})`);
             await markSuppressed(docRef, "unsubscribed");
+            stats.skipped++;
+            continue;
+          }
+
+          // The shared list: a "no" in the customer portal, or an unsubscribe from any IHT email.
+          if (await isMarketingSuppressed(email)) {
+            logger.info(`⏭️ ${fresh.id}: on the marketing suppression list (${email})`);
+            await markSuppressed(docRef, "suppressed");
             stats.skipped++;
             continue;
           }

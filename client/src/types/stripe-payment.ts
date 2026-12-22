@@ -68,7 +68,7 @@ export interface StripePaymentDocument {
   followUps?: {
     first?: { sentAt: Timestamp; messageId: string };
     second?: { sentAt: Timestamp; messageId: string };
-    suppressedReason?: string; // e.g. "paid_elsewhere" | "unsubscribed" | "recently_emailed"
+    suppressedReason?: string; // e.g. "paid_elsewhere" | "unsubscribed" | "suppressed" (shared list) | "recently_emailed"
   };
 
   // ========== Timestamps (Nested Object) ==========
