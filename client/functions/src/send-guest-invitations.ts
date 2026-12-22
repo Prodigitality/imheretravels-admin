@@ -3,11 +3,10 @@ import { getFirestore, Timestamp } from "firebase-admin/firestore";
 import { logger } from "firebase-functions";
 import GmailApiService from "./gmail-api-service";
 import EmailTemplateService from "./email-template-service";
+import { invitationLink, PortalLinkError } from "./guest-invitation-link";
 
 const db = getFirestore();
 
-const FORM_LINK =
-  "https://docs.google.com/forms/d/e/1FAIpQLSdwCccoJRIcxpBQYxjs1fZPpqsMpzXDFyQfLdIKr3g-lPvwEg/viewform";
 
 /**
  * Get BCC list from bcc-users collection
@@ -146,13 +145,39 @@ export const sendGuestInvitationEmails = onCall(
         throw new HttpsError("not-found", "Booking data is empty");
       }
 
-      // 3. Build template variables matching guestInvitation.html
+      // 3. The Google Form, or a personal portal link from the cutover date on
+      // (guest-invitation-link). If the portal can't give one, stop: sending
+      // the Form for a portal tour would split the trip across two systems.
+      const config = (
+        await db.collection("config").doc("guest-invitation").get()
+      ).data();
+      let link: string;
+      let via: "form" | "portal";
+      try {
+        ({ link, via } = await invitationLink(
+          bookingData,
+          guestInvitation.bookingDocumentId,
+          config,
+          "guest-invitation",
+        ));
+      } catch (e) {
+        if (e instanceof PortalLinkError) {
+          logger.error("Portal link failed for guest invitation:", e.message);
+          throw new HttpsError(
+            "unavailable",
+            "This tour uses the customer portal, and the portal couldn't create a link. Try again shortly.",
+          );
+        }
+        throw e;
+      }
+
+      // 4. Build template variables matching guestInvitation.html
       const templateVariables = {
         fullName: guestInvitation.recipientName || bookingData.fullName || "",
         tourPackage:
           guestInvitation.tourPackageName || bookingData.tourPackageName || "",
         bookingId: guestInvitation.bookingId || "",
-        formLink: FORM_LINK,
+        formLink: link,
       };
 
       // 4. Generate email HTML
@@ -184,6 +209,7 @@ export const sendGuestInvitationEmails = onCall(
       await db.collection("guestInvitations").doc(guestInvitationId).update({
         status: "sent",
         sentEmailLink,
+        linkVia: via,
         sentAt: Timestamp.now(),
         lastModified: Timestamp.now(),
       });

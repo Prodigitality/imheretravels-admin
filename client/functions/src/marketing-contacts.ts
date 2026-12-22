@@ -147,3 +147,15 @@ export async function markContactFollowUpSent(
       updatedAt: Timestamp.now(),
     });
 }
+
+/**
+ * Whether the address is on the shared marketing suppression list
+ * (`suppressions/{sha256(email)}`, owned by the customer portal). It holds
+ * opt-outs from the portal's preference centre and unsubscribes from any IHT
+ * email, so follow-ups honour them as well as this contact's own status.
+ */
+export async function isMarketingSuppressed(email: string): Promise<boolean> {
+  const id = crypto.createHash("sha256").update(normalizeEmail(email)).digest("hex");
+  const snap = await getFirestore().collection("suppressions").doc(id).get();
+  return snap.get("marketingEmail.suppressed") === true;
+}

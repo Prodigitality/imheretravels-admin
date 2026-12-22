@@ -67,6 +67,7 @@ import TravelPartyCard, {
   isPartyBooking,
 } from "@/components/bookings/TravelPartyCard";
 import BookingTransactionHistory from "@/components/bookings/BookingTransactionHistory";
+import PortalTripCard from "@/components/bookings/PortalTripCard";
 import { useToast } from "@/hooks/use-toast";
 import EditBookingModal from "./EditBookingModal";
 import { db } from "@/lib/firebase";
@@ -1315,6 +1316,11 @@ export default function BookingDetailModal({
                     currentBooking && (
                       <TravelPartyCard booking={currentBooking} />
                     )}
+
+                  {/* Customer portal: Trip Requirements, passport, guest link */}
+                  {currentBooking?.id && (
+                    <PortalTripCard bookingId={currentBooking.id} />
+                  )}
 
                   {/* Dynamic Columns by Parent Tab */}
                   {isLoadingColumns ? (

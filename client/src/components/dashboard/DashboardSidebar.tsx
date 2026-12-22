@@ -34,6 +34,8 @@ import {
   Handshake,
   UserCheck,
   Inbox,
+  ListTodo,
+  ShieldCheck,
 } from "lucide-react";
 import { useAuthStore } from "@/store/auth-store";
 import { isViewerRole, viewerMayOpen } from "@/lib/viewer-access";
@@ -75,6 +77,18 @@ const navigation = [
     href: "/account-claims",
     icon: UserCheck,
     description: "Customer bookings to confirm",
+  },
+  {
+    name: "Tasks",
+    href: "/staff-tasks",
+    icon: ListTodo,
+    description: "Portal follow-ups to chase",
+  },
+  {
+    name: "Privacy Requests",
+    href: "/privacy-requests",
+    icon: ShieldCheck,
+    description: "Customer data requests to answer",
   },
   { type: "separator", label: "Catalog & Content" },
   {
