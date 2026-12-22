@@ -95,6 +95,11 @@ describe("staff editing", () => {
     expect(countryName("ZZZ")).toBe("ZZZ");
   });
 
+  it("keeps values imported from the Google Form tagged as such (slice 5e)", () => {
+    const rows = staffFields({ dietary: { value: "none", source: "form", confirmedAt: { seconds: 1 } } });
+    expect(rows.find((r) => r.key === "dietary")).toMatchObject({ value: "None", source: "form", confirmed: true });
+  });
+
   it("follows the portal's edit rule", () => {
     const today = "2027-01-10";
     expect(tripEditable("Confirmed", "2027-01-05", "2027-01-10", today)).toBe(true);

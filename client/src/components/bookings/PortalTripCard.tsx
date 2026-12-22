@@ -16,7 +16,7 @@ const COMPLETION: Record<PortalTrip["completion"], { label: string; className: s
   not_started: { label: "Not started", className: "bg-muted text-muted-foreground" },
 };
 
-const SOURCE: Record<string, string> = { travel_profile: "from Travel Profile", profile: "from profile", booking: "from booking", staff: "added by staff" };
+const SOURCE: Record<string, string> = { travel_profile: "from Travel Profile", profile: "from profile", booking: "from booking", staff: "added by staff", form: "from the Google Form" };
 
 /** The portal's limits (portal lib/documents): 4 MB, long side 2400 px. */
 const MAX_UPLOAD_BYTES = 4 * 1024 * 1024;
@@ -273,7 +273,7 @@ export default function PortalTripCard({ bookingId }: { bookingId: string }) {
                       {f.value && f.source !== "customer" && (
                         <span className="ml-1 text-xs text-muted-foreground">
                           ({SOURCE[f.source] ?? f.source}
-                          {f.source === "staff" ? "" : f.confirmed ? ", confirmed" : ", not confirmed"})
+                          {f.source === "staff" || f.source === "form" ? "" : f.confirmed ? ", confirmed" : ", not confirmed"})
                         </span>
                       )}
                     </dd>

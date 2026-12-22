@@ -13,7 +13,7 @@ export type PortalField = {
   /** The stored value, for staff editing (slice 5f); null when not given. */
   raw: unknown;
   /** Who supplied it: typed for this trip, carried over from their profile, or entered by staff. */
-  source: "customer" | "travel_profile" | "profile" | "booking" | "staff";
+  source: "customer" | "travel_profile" | "profile" | "booking" | "staff" | "form";
   /** A carried-over value counts only once the traveller confirmed it. */
   confirmed: boolean;
 };

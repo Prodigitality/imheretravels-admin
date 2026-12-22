@@ -16,7 +16,7 @@ export function dueDate(tourDate: string | null): string | null {
   return d.toISOString().slice(0, 10);
 }
 
-const SOURCES = new Set(["customer", "travel_profile", "profile", "booking", "staff"]);
+const SOURCES = new Set(["customer", "travel_profile", "profile", "booking", "staff", "form"]);
 const str = (v: unknown) => (typeof v === "string" ? v.trim() : "");
 
 type Stored = { value?: unknown; source?: unknown; confirmedAt?: unknown } | undefined;
